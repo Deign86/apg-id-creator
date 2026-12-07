@@ -67,6 +67,8 @@ public partial class MainWindow
         MenuPdf.IsEnabled = v.SaveEnabled;
         MenuPng.IsEnabled = v.PicturesEnabled;
         BtnAddAnother.IsEnabled = v.AddAnotherEnabled;
+        // while issued IDs are printed again it goes on to the next one, and says who
+        BtnAddAnother.Content = v.AddAnotherTitle;
     }
 
     private bool _saving;
@@ -111,6 +113,66 @@ public partial class MainWindow
         if (_session.StartedCard && !Confirm("Discard the ID you have started? The cards already in this print are kept.", "Discard")) return;
         var from = _session.StepIndex;
         _session.CancelAdding();
+        AfterMove(from);
+    }
+
+    /* ---- printing an issued ID again ------------------------------ */
+
+    private void RenderReprint(ReprintView v)
+    {
+        Show(ReprintBanner, v.Shown);
+        if (!v.Shown) return;
+        ReprintHead.Style = Theme.Style(v.HeadIsWarning ? "Text.Warning" : "Text.Body");
+        ReprintHead.FontWeight = FontWeights.SemiBold;
+        SetText(ReprintHead, v.Head);
+        SetText(ReprintNote, v.Note);
+        Show(ReprintNote, v.Note.Length > 0);
+        BtnSkipReprint.Content = v.SkipTitle;
+    }
+
+    private void BtnSkipReprint_Click(object sender, RoutedEventArgs e)
+    {
+        // Core says whether anything added for this person would be lost (ReprintView.SkipAsks)
+        var asks = Screen.From(_session, ScreenState()).Reprint.SkipAsks;
+        if (asks.Length > 0 && !Confirm(asks, "Leave out")) return;
+        var from = _session.StepIndex;
+        _session.SkipReprint();
+        AfterMove(from);
+    }
+
+    private void IssuedRow_Click(string id)
+    {
+        _session.ShowIssued(id);
+        Render();
+        // the card opens under the list, which may be below the panel's edge
+        if (_session.IssuedShown is not null) Dispatcher.BeginInvoke(() => IssuedPreviewPanel.BringIntoView(), DispatcherPriority.Loaded);
+    }
+
+    private void IssuedTick_Click(string id, bool on)
+    {
+        _session.TickIssued(id, on);
+        Render();
+    }
+
+    private void BtnReprintShown_Click(object sender, RoutedEventArgs e) => StartReprint(_session.ReprintShown);
+    private void BtnReprintTicked_Click(object sender, RoutedEventArgs e) => StartReprint(_session.ReprintTicked);
+
+    /// <summary>
+    /// Put the card on screen aside (asking first if something was started
+    /// on it) and fill the form from the first issued ID to print again. The
+    /// drawer goes away: the work is on the form now.
+    /// </summary>
+    internal void StartReprint(Func<bool> start)
+    {
+        if (_session.StartedCard && !_saved && !Confirm("Discard the ID you have started? The cards already in this print are kept.", "Discard")) return;
+        var from = _session.StepIndex;
+        if (!start())
+        {
+            Render();
+            return;
+        }
+        _saved = false;
+        _tool = null;
         AfterMove(from);
     }
 
@@ -422,6 +484,11 @@ public partial class MainWindow
 
     private string _registerShown = "\u0000";
     private bool _registerOpen;                 // Issued IDs shows every row, not only the latest three
+    private string _previewShown = "";          // the issued ID whose card is drawn under the list
+    // each listed row's tick and the row itself, to set what Core says without building the rows again
+    private readonly List<(CheckBox Tick, Button Row)> _issuedRows = new();
+    /// <summary>The rows of Issued IDs as listed, for the window tests to press.</summary>
+    internal IReadOnlyList<(CheckBox Tick, Button Row)> IssuedRows => _issuedRows;
 
     private void BtnRegisterFold_Click(object sender, RoutedEventArgs e)
     {
@@ -440,12 +507,32 @@ public partial class MainWindow
         Show(RefusedPanel, v.RefusedShown);
         SetText(RefusedNote, v.RefusedNote);
         SetText(RegisterNote, v.Note);
+        RenderIssuedPreview(v);
         // Core says how many show and what the button under them says (Screen.IssuedFold)
         var (shown, toggle) = Screen.IssuedFold(v.Rows.Count, _registerOpen);
         var key = v.Key + "|" + shown;
-        if (key == _registerShown) return;
-        _registerShown = key;
+        if (key != _registerShown)
+        {
+            _registerShown = key;
+            BuildIssuedRows(v, shown, toggle);
+        }
+        // a row's tick, and whether its card is the one showing, are set where they stand: the focus stays put
+        for (var i = 0; i < _issuedRows.Count && i < v.Rows.Count; i++)
+        {
+            var (tick, row) = _issuedRows[i];
+            var e = v.Rows[i];
+            tick.IsChecked = e.Ticked;
+            System.Windows.Automation.AutomationProperties.SetName(tick, e.TickSays);
+            System.Windows.Automation.AutomationProperties.SetName(row, e.Says);
+            if (e.Shown) Theme.Paint(row, Control.BackgroundProperty, "Color.Surface");
+            else row.ClearValue(Control.BackgroundProperty);
+        }
+    }
+
+    private void BuildIssuedRows(RegisterView v, int shown, string toggle)
+    {
         RegisterList.Children.Clear();
+        _issuedRows.Clear();
         BtnRegisterFold.Content = toggle;
         Show(BtnRegisterFold, toggle.Length > 0);
         RegisterScroll.MaxHeight = _registerOpen ? 300 : double.PositiveInfinity;
@@ -455,8 +542,9 @@ public partial class MainWindow
         for (var i = 0; i < shown; i++)
         {
             var e = v.Rows[i];
+            var id = e.Id;
             var row = new Grid();
-            row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(128) });
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(120) });
             row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             var number = new StackPanel { Margin = new Thickness(0, 0, 8, 0) };
             number.Children.Add(new TextBlock { Text = e.Head, Style = Theme.Style("Text.Body"), FontWeight = FontWeights.SemiBold });
@@ -469,12 +557,51 @@ public partial class MainWindow
             Grid.SetColumn(who, 1);
             row.Children.Add(number);
             row.Children.Add(who);
+            // the row is one button: pressing it shows the card under the list
+            var press = new Button { Style = Theme.Style("Button.Row"), Content = row };
+            press.Click += (_, _) => IssuedRow_Click(id);
+            // the tick beside it, the height of the row, so it is an easy target
+            var tick = new CheckBox { Style = Theme.Style("Check"), Width = 30, VerticalAlignment = VerticalAlignment.Stretch };
+            tick.Click += (_, _) => IssuedTick_Click(id, tick.IsChecked == true);
+            DockPanel.SetDock(tick, Dock.Left);
+            var both = new DockPanel();
+            both.Children.Add(tick);
+            both.Children.Add(press);
+            _issuedRows.Add((tick, press));
             // a white rule between rows on the wash, as in the Batch list; none under the last
-            var line = new Border { BorderThickness = new Thickness(0, 0, 0, i < shown - 1 ? 2 : 0), Padding = new Thickness(0, 8, 0, 8), Child = row };
+            var line = new Border { BorderThickness = new Thickness(0, 0, 0, i < shown - 1 ? 2 : 0), Padding = new Thickness(0, 4, 0, 4), Child = both };
             Theme.Paint(line, Border.BorderBrushProperty, "Color.Surface");
             RegisterList.Children.Add(line);
         }
         if (_registerOpen && v.More.Length > 0) RegisterList.Children.Add(new TextBlock { Text = v.More, Style = Theme.Style("Text.Note"), Margin = new Thickness(0, 0, 0, 8) });
+    }
+
+    /// <summary>The card of the row pressed, and the buttons that print issued IDs again.</summary>
+    private void RenderIssuedPreview(RegisterView v)
+    {
+        BtnReprintTicked.Content = v.ReprintTicked;
+        Show(BtnReprintTicked, v.ReprintTicked.Length > 0);
+        Show(IssuedPreviewPanel, v.Preview is not null);
+        if (v.Preview is not { } p)
+        {
+            _previewShown = "";
+            return;
+        }
+        // drawn again only when what it shows changes (another ID, the same one issued again, another design),
+        // at twice the size it is shown for a sharp picture
+        var drawn = $"{p.Id}|{p.IssuedOn}|{p.Card.Name}|{p.Card.Title}|{System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(_art)}|{System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(_session.Geometry)}";
+        if (drawn != _previewShown && _art is not null && _renderer is not null)
+        {
+            _previewShown = drawn;
+            IssuedPreviewImage.Source = _renderer.RenderFront(_art, _session.Geometry, p.Card, IssuedPreviewImage.Width * 2 / CardConfig.CardWidthMm);
+            System.Windows.Automation.AutomationProperties.SetName(IssuedPreviewImage, p.Says);
+        }
+        SetText(IssuedPreviewHead, $"{p.Id} · {p.Name}");
+        SetText(IssuedPreviewNote, p.Note);
+        BtnReprintShown.Content = p.ReprintTitle;
+        BtnReprintShown.IsEnabled = p.ReprintEnabled;
+        SetText(IssuedPreviewMsg, p.ReprintNote);
+        Show(IssuedPreviewMsg, p.ReprintNote.Length > 0);
     }
 
     private void BtnRegisterCsv_Click(object sender, RoutedEventArgs e)

@@ -261,7 +261,8 @@ public sealed partial class Session
                 ? "This job title is too long for the card, even at the smallest size. Try a shorter wording." : "",
             [Field.Seq] = Seq.Length == 0 ? Required
                 : SeqNumber is null ? $"Invalid. Use 1 to {CardRules.MostSeqDigits} digits, such as 124."
-                : dup is not null && !Reissue ? DuplicateMessage(dup.Value)
+                // a replacement replaces an issued card; one already waiting in this print is never replaced
+                : dup is not null && (!Reissue || dup.Value.Source == DuplicateSource.Queue) ? DuplicateMessage(dup.Value)
                 : DupShared == SharedAnswer.Pending ? "Checking the shared register for this number…"
                 : "",
             [Field.Photo] = PhotoError.Length > 0 ? PhotoError : Photo is null ? Required : "",
@@ -563,10 +564,17 @@ public sealed partial class Session
         return digits;
     }
 
+    /// <summary>
+    /// The years the form offers: a few either side of this one, and the
+    /// card's own year as well when it is further away (an issued ID printed
+    /// again keeps the year of its number).
+    /// </summary>
     public IEnumerable<int> YearsOffered()
     {
         var thisYear = _now().Year;
+        if (Year < thisYear - CardConfig.YearsBack) yield return Year;
         for (var y = thisYear - CardConfig.YearsBack; y <= thisYear + CardConfig.YearsAhead; y++) yield return y;
+        if (Year > thisYear + CardConfig.YearsAhead) yield return Year;
     }
 
     public void SetYear(int year)
@@ -696,7 +704,8 @@ public sealed partial class Session
         // SAFETY: Ready() was true just above, and a card with no number is not ready.
         Queue.Add(new JobCard(Naming.EmployeeId(Year, data.Seq!.Value), Naming.CollapseSpaces(data.Name), data.Title, data, ReviewEntry ?? MakeEntry(), false));
         ClearCard(keepQueue: true);
-        GoStep(0);
+        // while issued IDs are being printed again, the next one is filled in instead of a blank form
+        if (!FillNext()) GoStep(0);
         return true;
     }
 
@@ -708,6 +717,8 @@ public sealed partial class Session
     public void CancelAdding()
     {
         if (Queue.Count == 0) return;
+        // and stops printing issued IDs again: nobody is filled in after this
+        _reprints.Clear();
         ClearCard(keepQueue: true);
         // the card on screen is blank now, so the cap would send us to step
         // 1: but the print this returns to is already made and waiting
@@ -740,7 +751,8 @@ public sealed partial class Session
         Example = false;
         ReviewEntry = null;
         BlockedAbout = null; BlockedText = "";
-        if (!keepQueue) { Queue.Clear(); Copies = null; }
+        ReprintOf = null;
+        if (!keepQueue) { Queue.Clear(); Copies = null; _reprints.Clear(); }
         PreviewPage = 0;
         RefreshDuplicate();
     }

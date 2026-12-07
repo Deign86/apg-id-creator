@@ -113,7 +113,7 @@ public sealed record CheckView(
     bool SummaryShown, string SummaryName, string SummaryTitle, string SummaryNumber,
     bool WarningShown, string Warning,
     bool HasPlan, string CopiesText, bool CopiesDownEnabled, bool CopiesUpEnabled, string CopiesLabel, string PrintNote,
-    string FileLine, bool SaveEnabled, string SaveTitle, bool PicturesEnabled, bool AddAnotherEnabled);
+    string FileLine, bool SaveEnabled, string SaveTitle, bool PicturesEnabled, bool AddAnotherEnabled, string AddAnotherTitle);
 
 /// <summary>One step in the bar across the top of the form.</summary>
 public sealed record StepChip(string Label, bool Locked, bool Current, bool Done, string Says, string ToolTip, string Short);
@@ -130,11 +130,20 @@ public sealed record JobView(bool Shown, string Key, IReadOnlyList<JobRow> Rows,
 public sealed record ToolsView(string? Open, bool DesignOffered, string DrawerTitle, int Issued, string RegisterButton);
 
 /// <summary>One issued ID in the drawer's list.</summary>
-public sealed record IssuedRow(string Head, string When, string Detail);
+/// <param name="Id">Its number: what the window passes back when the row is pressed or ticked.</param>
+/// <param name="Shown">Its card is the one showing under the list.</param>
+/// <param name="Ticked">It is ticked, to be printed again with the others ticked.</param>
+/// <param name="Says">What the row is called to a screen reader: pressing it shows the card.</param>
+/// <param name="TickSays">What its tick box is called.</param>
+/// <param name="ShowTitle">The words on a button of its own that shows the card, where the row itself is not one (the Mac's).</param>
+public sealed record IssuedRow(string Head, string When, string Detail, string Id, bool Shown, bool Ticked, string Says, string TickSays, string ShowTitle);
 
+/// <param name="Preview">The card of the row pressed, or null.</param>
+/// <param name="ReprintTicked">The button that prints the ticked ones again; "" while none is ticked.</param>
 public sealed record RegisterView(
     bool ExportEnabled, string Note, string Key, IReadOnlyList<IssuedRow> Rows, string More,
-    string Account, bool SignInShown, bool SignedInShown, bool RefusedShown, string RefusedNote);
+    string Account, bool SignInShown, bool SignedInShown, bool RefusedShown, string RefusedNote,
+    IssuedPreview? Preview, string ReprintTicked);
 
 /// <summary>What happens to the window after a move between steps.</summary>
 /// <param name="StepChanged">A different step is open than before.</param>
@@ -145,9 +154,10 @@ public sealed record RegisterView(
 public sealed record MoveEffects(bool StepChanged, bool ShowFront, bool Saved, FocusTarget? Focus, bool OpenSigning);
 
 /// <summary>Everything the window shows that is decided by a rule.</summary>
-public sealed record Screen(
+public sealed partial record Screen(
     int StepIndex, StageView Stage, NameView Name, TitleView Title, NumberView Number, PhotoView Photo, SignView Sign,
-    CheckView? Check, IReadOnlyList<StepChip> Chips, FooterView Footer, JobView Job, ToolsView Tools, RegisterView? Register)
+    CheckView? Check, IReadOnlyList<StepChip> Chips, FooterView Footer, JobView Job, ToolsView Tools, RegisterView? Register,
+    ReprintView Reprint)
 {
     /// <summary>How many issued IDs the drawer lists. The two windows differ: see the decision log.</summary>
     public static int IssuedListed(HostPlatform platform) => platform == HostPlatform.Windows ? 25 : 12;
@@ -208,7 +218,8 @@ public sealed record Screen(
             Footer: FooterLine(s, p, onCheck, input),
             Job: JobStrip(s, cards, onCheck, input),
             Tools: tools,
-            Register: tools.Open == ToolKey.Register ? RegisterTool(s.Register, input.Platform) : null);
+            Register: tools.Open == ToolKey.Register ? RegisterTool(s, input.Platform) : null,
+            Reprint: ReprintLine(s, onCheck, input.Saved));
     }
 
     private static NameView NameStep(Session s, Dictionary<Field, string> p, Func<Field, string> shown)
@@ -352,7 +363,9 @@ public sealed record Screen(
             SaveEnabled: cards.Count > 0 && !input.Saving,
             SaveTitle: input.Saving ? "Saving the PDF…" : "Save the PDF",
             PicturesEnabled: hasCurrent && !input.Saving,
-            AddAnotherEnabled: hasCurrent && !input.Saving);
+            AddAnotherEnabled: hasCurrent && !input.Saving,
+            // while issued IDs are printed again, the button goes on to the next one
+            AddAnotherTitle: s.ReprintsWaiting.Count > 0 ? $"Go on to {s.ReprintsWaiting[0].Name}" : "Add another ID to this print");
     }
 
     private static List<StepChip> StepChips(Session s, Dictionary<Field, string> p)
@@ -450,8 +463,9 @@ public sealed record Screen(
             RegisterButton: counted);
     }
 
-    private static RegisterView RegisterTool(Register register, HostPlatform platform)
+    private static RegisterView RegisterTool(Session s, HostPlatform platform)
     {
+        var register = s.Register;
         var all = register.All();
         var listed = IssuedListed(platform);
         var shared = register.Shared;
@@ -462,8 +476,15 @@ public sealed record Screen(
             ExportEnabled: all.Count > 0,
             // short; why the list matters is behind the panel's information mark
             Note: all.Count > 0 ? "Latest cards issued on this computer." : "No cards issued yet.",
+            // which IDs are listed: the windows build the rows again only when it changes, and
+            // set a row's tick and whether its card is showing in place, so the focus stays on it
             Key: string.Join("|", all.Take(listed).Select(e => e.Id + e.IssuedAt)) + all.Count,
-            Rows: all.Take(listed).Select(e => new IssuedRow(e.Id + (e.Replacement ? " (replacement)" : ""), e.IssuedOn, $"{e.Name} · {e.Title}")).ToList(),
+            Rows: all.Take(listed).Select(e => new IssuedRow(
+                e.Id + (e.Replacement ? " (replacement)" : ""), e.IssuedOn, $"{e.Name} · {e.Title}",
+                e.Id, e.Id == s.IssuedShown, s.IssuedTicked.Contains(e.Id),
+                Says: $"{e.Id}, {e.Name}, issued {e.IssuedOn}. " + (e.Id == s.IssuedShown ? "Its card is showing." : "Show its card."),
+                TickSays: $"Print {e.Name} again with the others ticked",
+                ShowTitle: e.Id == s.IssuedShown ? "Hide card" : "Show card")).ToList(),
             More: all.Count > listed ? $"… and {all.Count - listed} more in the saved list." : "",
             // who is signed in to the shared register on this computer
             Account: !shared ? "This copy of the app keeps its own list only."
@@ -478,7 +499,10 @@ public sealed record Screen(
             RefusedShown: refused.Count > 0,
             RefusedNote: refused.Count == 0 ? "" : string.Join("\n", refused.Select(r =>
                 $"{r.Card.Id} belongs to {r.Holder.Name}{(r.Holder.IssuedOn.Length > 0 ? $" (issued {r.Holder.IssuedOn})" : "")}. "
-                + $"The card made here for {r.Card.Name} is a duplicate: take it back, and make it again with a number that is free.")));
+                + $"The card made here for {r.Card.Name} is a duplicate: take it back, and make it again with a number that is free.")),
+            Preview: IssuedCard(s, all),
+            // counted as Session.ReprintTicked takes them: every ticked ID still in the register
+            ReprintTicked: ReprintTickedTitle(all.Count(e => s.IssuedTicked.Contains(e.Id))));
     }
 
     /* ---- moving between steps ------------------------------------- */

@@ -376,6 +376,13 @@ public partial class MainWindow : Window
             FieldMessage(MsgSeq, TxtSeq, m.Number.Error);
             if (!m.Number.LineIsError) SetText(MsgSeq, m.Number.Help);
             SyncText(TxtSeq, s.Seq);
+            // an issued ID printed again keeps the year of its number, which may be further back than the usual few
+            var years = s.YearsOffered().ToList();
+            if (!years.SequenceEqual(CmbYear.Items.OfType<int>()))
+            {
+                CmbYear.Items.Clear();
+                foreach (var y in years) CmbYear.Items.Add(y);
+            }
             if (!Equals(CmbYear.SelectedItem, s.Year)) CmbYear.SelectedItem = s.Year;
             Show(ReissueWrap, m.Number.ReissueShown);
             ChkReissue.IsChecked = s.Reissue;
@@ -406,6 +413,7 @@ public partial class MainWindow : Window
             Show(BtnNewId, saved);
             Show(BtnOpenFolder, saved);
 
+            RenderReprint(m.Reprint);
             RenderJob(m.Job);
             RenderTools(m);
             DrawPreview();

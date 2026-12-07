@@ -603,6 +603,152 @@ public class WindowTests
         Assert.False(File.Exists(Path.Combine(folder, "register-refused.json")));
     }
 
+    /// <summary>An ID issued on this computer before the window opens, as the register keeps it: words only.</summary>
+    private static RegisterEntry IssuedBefore(string folder, int seq, string last, string first, string title)
+    {
+        var parts = new NameParts(last, first, "", "");
+        var entry = RegisterEntry.Issue(DateTime.Now.Year, seq, Naming.ComposeName(parts), title, parts, title, "", PersonKind.Employee, false, DateTime.Now.AddMinutes(seq - 60));
+        new Register(new FileStore(folder)) { Project = null }.Record(entry);
+        return entry;
+    }
+
+    /// <summary>Add the photo and the signature again, and go on to the check.</summary>
+    private static async Task TakeAgain(MainWindow window)
+    {
+        await Ui.RunAsync(() => window.AcceptPhotoFile(Path.Combine(Files.RepoRoot, "assets", "example-cut-out.png")));
+        Ui.Run(() =>
+        {
+            Assert.True(window.Session.Photo is not null, window.Session.PhotoError);
+            Click(window.BtnNext);
+            window.AskForSignature = (_, _) => Session.ExampleSignature();
+            Click(window.BtnSign);
+            Click(window.BtnNext);
+            Assert.Equal(Session.LastStep, window.Session.StepIndex);
+        });
+    }
+
+    [Fact]
+    public async Task An_issued_id_shows_its_card_and_is_printed_again_with_a_new_photo_and_signature()
+    {
+        var folder = Files.TempFolder();
+        var ana = IssuedBefore(folder, 124, "Reyes", "Ana", "HR Associate");
+        var window = Ui.Run(() => Open(folder));
+        Ui.Settle();
+
+        Ui.Run(() =>
+        {
+            Click(window.RailRegister);
+            Assert.Equal(Visibility.Collapsed, window.IssuedPreviewPanel.Visibility);
+            var (_, row) = Assert.Single(window.IssuedRows);
+            Assert.Contains("Show its card", System.Windows.Automation.AutomationProperties.GetName(row));
+
+            // pressing the row shows its card: the words and the number, no photo or signature
+            Click(row);
+            Assert.Equal(Visibility.Visible, window.IssuedPreviewPanel.Visibility);
+            Assert.NotNull(window.IssuedPreviewImage.Source);
+            Assert.Equal($"{ana.Id} · Ana Reyes", window.IssuedPreviewHead.Text);
+            Assert.Contains("not kept", window.IssuedPreviewNote.Text);
+            Assert.Equal("Print again", window.BtnReprintShown.Content);
+            Assert.True(window.BtnReprintShown.IsEnabled);
+            Shoot(window, "issued-preview");
+
+            // printing it again fills the form and opens the photo
+            Click(window.BtnReprintShown);
+            Assert.Equal((int)Step.Photo, window.Session.StepIndex);
+            Assert.Equal(Visibility.Visible, window.ReprintBanner.Visibility);
+            Assert.Equal($"Printing {ana.Id} again, for Ana Reyes.", window.ReprintHead.Text);
+            Assert.Equal("The photo and signature are not kept, so take them again.", window.ReprintNote.Text);
+            Assert.Equal("Reyes", window.TxtLast.Text);
+            Assert.Equal("Ana", window.TxtFirst.Text);
+            Assert.Equal("124", window.TxtSeq.Text);
+            Assert.Equal(true, window.ChkReissue.IsChecked);
+            Assert.Null(window.Session.Photo);
+        });
+        await Until(() => window.Drawer.Visibility == Visibility.Collapsed, "the drawer to make way for the form");
+        Ui.Run(() => Shoot(window, "issued-print-again"));
+
+        await TakeAgain(window);
+        Ui.Run(() => Assert.Equal(ana.Id, window.SumNumber.Text));
+        var pdf = Path.Combine(folder, "again.pdf");
+        await Ui.RunAsync(() => window.SavePrint(pdf));
+        Ui.Run(() =>
+        {
+            Assert.Equal(Visibility.Visible, window.SavedStage.Visibility);
+            Assert.Equal(Visibility.Collapsed, window.ReprintBanner.Visibility);
+            // issued as a replacement for the same number
+            var issued = Assert.Single(new Register(new FileStore(folder)) { Project = null }.All());
+            Assert.Equal(ana.Id, issued.Id);
+            Assert.True(issued.Replacement);
+            window.Close();
+        });
+        Assert.True(File.Exists(pdf));
+    }
+
+    [Fact]
+    public async Task Ticked_issued_ids_are_printed_again_one_after_another_onto_one_sheet()
+    {
+        var folder = Files.TempFolder();
+        var ana = IssuedBefore(folder, 1, "Reyes", "Ana", "HR Associate");
+        var ben = IssuedBefore(folder, 2, "Cruz", "Ben", "IT Associate");
+        var cara = IssuedBefore(folder, 3, "Lim", "Cara", "Marketing Associate");
+        var window = Ui.Run(() => Open(folder));
+        Ui.Settle();
+
+        Ui.Run(() =>
+        {
+            Click(window.RailRegister);
+            Assert.Equal(Visibility.Collapsed, window.BtnReprintTicked.Visibility);
+            // newest first: Cara, Ben, Ana; Ben and Ana are ticked
+            foreach (var i in new[] { 1, 2 })
+            {
+                var tick = window.IssuedRows[i].Tick;
+                tick.IsChecked = true;
+                Click(tick);
+            }
+            Assert.Equal(Visibility.Visible, window.BtnReprintTicked.Visibility);
+            Assert.Equal("Print the 2 ticked IDs again", window.BtnReprintTicked.Content);
+            // the ticks stay where they were put: the rows are not built again under them
+            Assert.Equal(new bool?[] { false, true, true }, window.IssuedRows.Select(r => r.Tick.IsChecked));
+            Shoot(window, "issued-ticked");
+
+            Click(window.BtnReprintTicked);
+            Assert.Equal("Cruz", window.TxtLast.Text);
+            Assert.Equal($"Printing {ben.Id} again, for Ben Cruz.", window.ReprintHead.Text);
+            Assert.Contains("1 more after this one.", window.ReprintNote.Text);
+            Assert.Equal("Skip to Ana Reyes", window.BtnSkipReprint.Content);
+        });
+
+        await TakeAgain(window);
+        Ui.Run(() =>
+        {
+            // on the check, the button that adds another goes on to the next person, filled in
+            Assert.Equal("Go on to Ana Reyes", window.BtnAddAnother.Content);
+            Assert.Contains("1 more to print again", window.ReprintNote.Text);
+            Shoot(window, "issued-go-on");
+            Click(window.BtnAddAnother);
+            Assert.Equal("Reyes", window.TxtLast.Text);
+            Assert.Equal((int)Step.Photo, window.Session.StepIndex);
+            Assert.Equal("Leave this person out", window.BtnSkipReprint.Content);
+        });
+        await TakeAgain(window);
+        Ui.Run(() =>
+        {
+            Assert.Equal("Add another ID to this print", window.BtnAddAnother.Content);
+            Assert.Equal(new[] { ben.Id, ana.Id }, window.Session.JobCards().Select(c => c.Id));
+        });
+
+        var pdf = Path.Combine(folder, "both.pdf");
+        await Ui.RunAsync(() => window.SavePrint(pdf));
+        Ui.Run(() =>
+        {
+            var register = new Register(new FileStore(folder)) { Project = null };
+            Assert.True(register.Find(ana.Year, ana.Seq)!.Replacement);
+            Assert.True(register.Find(ben.Year, ben.Seq)!.Replacement);
+            Assert.False(register.Find(cara.Year, cara.Seq)!.Replacement);
+            window.Close();
+        });
+    }
+
     [Fact]
     public async Task A_card_can_be_made_from_start_to_saved_pdf()
     {

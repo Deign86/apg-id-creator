@@ -105,6 +105,7 @@ for example `124`. The app turns it into `APG-2026-124`.
 > If that number has been used before, the box turns **red** and tells you
 > who already has it. Either use a different number, or — if you are
 > reprinting a lost card for the same person — tick **Replacement card**.
+> (Quicker: print it again from **Issued IDs**, below.)
 
 **3. Photo** — choose any clear photo of the person, or drag it onto the
 window. The app removes the background itself, on this computer; the
@@ -166,6 +167,26 @@ waiting is listed under the preview.
 
 Changed your mind? **Stop adding and go back to the print** takes you back
 with everyone already added still there.
+
+### Printing an issued ID again
+
+Lost or damaged card? Click **Issued IDs** on the left. The cards issued
+on this computer are listed, newest first.
+
+- **Click a card** to see it. The name, job, number and QR code come from
+  the register. The photo and signature spaces are empty, because the app
+  never keeps them. (On the Mac, press **Show card** beside it.)
+- **Print again** fills in the form for that person and opens the photo
+  step. Take the photo and the signature again, then check and save as
+  usual. The card keeps its number and is recorded as a replacement.
+- **Several at once:** tick the cards, then press **Print the ticked IDs
+  again**. The app fills in the first person. After their photo and
+  signature, press **Go on to** *(the next name)* on the last step. Everyone
+  goes on the same sheet. **Skip to** *(the next name)* leaves out someone
+  who is not there today.
+
+If you change the number while printing a card again, it becomes a new
+ID, and the app says so above the form.
 
 ---
 
@@ -308,9 +329,10 @@ page. Print at 100% or "actual size".
 ## What the app keeps
 
 **It never stores photographs, and never sends them anywhere.** The photo
-is used to make the card, on this computer, and is then gone. If someone loses their ID, you will need the photo again to
-reprint it. That is on purpose — there is no store of employee photos to
-protect.
+is used to make the card, on this computer, and is then gone. If someone loses their ID, you will need the photo (and the
+signature) again to reprint it; the name, job and number come back from
+**Issued IDs**. That is on purpose — there is no store of employee photos
+to protect.
 
 **Every ID you issue is recorded** in the company's register: the
 number, the name, the job title, the date and who issued it. That is what
