@@ -13,7 +13,7 @@ mac/
   IdMaker.Mac/
     Main.cs               start, and the flags below
     AppDelegate.cs        opens the window
-    MainWindow.cs         the six steps, the preview, Issued IDs, the printer setting
+    MainWindow.cs         the five steps, the preview, Issued IDs, the printer setting
     MainWindow.Tools.cs   batch from a list, card design, moving the photo, the pen driver
     CardViews.cs          what takes the mouse on the card: photo drag, the design's boxes, file drop
     SignWindow.cs         the full-screen signing pad (pen pressure from tablet events)
@@ -26,7 +26,7 @@ mac/
   package.sh              builds one disk image, opens it and starts the app inside
   make-icon.sh            the .icns from assets/id-maker-logo.png
   workloads.json          the Mac workload, pinned to the one that builds with the runner's Xcode
-  global.json             the .NET SDK band that workload belongs to
+  global.json             the .NET SDK it is built with (10.0.404; mac.yml says why)
 ```
 
 `IdMaker.Core` decides and this shows, as on Windows. A rule about the
