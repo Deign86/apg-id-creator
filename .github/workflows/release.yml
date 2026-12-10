@@ -185,7 +185,8 @@ jobs:
       - uses: actions/setup-dotnet@v4
         if: steps.have.outputs.done == 'false'
         with:
-          dotnet-version: 10.0.4xx
+          # the same SDK as mac.yml's MAC_DOTNET_SDK and mac/global.json; see there for why
+          dotnet-version: 10.0.404
       - name: Workload and Xcode
         if: steps.have.outputs.done == 'false'
         run: |

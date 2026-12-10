@@ -26,7 +26,7 @@ mac/
   package.sh              builds one disk image, opens it and starts the app inside
   make-icon.sh            the .icns from assets/id-maker-logo.png
   workloads.json          the Mac workload, pinned to the one that builds with the runner's Xcode
-  global.json             the .NET SDK band that workload belongs to
+  global.json             the .NET SDK it is built with (10.0.404; mac.yml says why)
 ```
 
 `IdMaker.Core` decides and this shows, as on Windows. A rule about the

@@ -34,8 +34,13 @@ env:
   # The Mac workload is tied to one Xcode. mac/workloads.json pins the
   # one that builds with the Xcode the runner has; move both together.
   MAC_XCODE: '/Applications/Xcode_26.6.app'
-  # The SDK band that workload belongs to; mac/global.json holds the same band.
-  MAC_DOTNET_SDK: '10.0.4xx'
+  # The SDK the Mac app is built with; mac/global.json holds the same one.
+  # shortcut: held at 10.0.404 (runtime 10.0.15) because runtime 10.0.16
+  # (SDK 10.0.405) ships libclrgc.dylib signed with a signing time 182 s
+  # after its timestamp, and codesign refuses to re-sign it ("timestamps
+  # differ by 182 seconds"). Revisit at the next .NET 10 servicing release:
+  # move this, release.yml and mac/global.json to it together.
+  MAC_DOTNET_SDK: '10.0.404'
 
 jobs:
   test:
@@ -46,7 +51,7 @@ jobs:
       # where the self-test and the window tests leave the card and the screenshots they made
       IDMAKER_REPORT_DIR: ${{ github.workspace }}/report
     # Every dotnet command runs in mac/, where global.json keeps the SDK on
-    # the 10.0.4xx band the pinned workload belongs to, whatever newer SDK
+    # the SDK the pinned workload is built with, whatever newer SDK
     # the runner also has.
     defaults:
       run:
