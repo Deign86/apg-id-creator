@@ -187,8 +187,49 @@ One-off, after the rules are deployed. Needs Node 18 or later.
 It asks for a Keystone email and password, prints how many numbers the
 new register holds before and after, and never changes a number that is
 already there. Run twice, it copies nothing twice. A later row for the
-same number goes under the first as a replacement.
+same number goes under the first as a replacement. A row whose number the
+register already holds under another name is not copied: see *Given
+twice* below.
 
 Then archive the Apps Script deployment (*Deploy → Manage deployments →
 Archive*) so the old address stops working, and delete the `REGISTER_URL`
 repository secret, which nothing reads any more.
+
+## Copying one computer's own list in
+
+A copy of the app built without the two secrets (a developer's build, or
+one built before the secrets were added) has no shared register. It keeps
+every card it issues in its own list, `register.json` in
+`%LOCALAPPDATA%\Alpha Premier\ID Maker\`, checks numbers against that
+list only, and never sends a card
+anywhere, not even after a version with the register is installed over
+it. To bring those cards into the register:
+
+1. On that computer, open the ID Maker, click **Issued IDs**, then
+   **Save the list as CSV**. It suggests `apg-id-register-<date>.csv` in
+   Documents.
+2. Say which project, as in step 2 above.
+3. See what would be copied, then copy it:
+
+   ```bash
+   node register/migrate.mjs apg-id-register-2026-12-15.csv --dry-run
+   node register/migrate.mjs apg-id-register-2026-12-15.csv
+   ```
+
+Each card keeps who it is for (`kind`, intern or employee), which the
+attendance system reads. A replacement card goes under its first card when
+the register has that; when it does not (the first card was issued on
+another computer, or on the old sheet and not copied in), it is recorded
+as a card of its own, marked as a replacement.
+
+### Given twice
+
+That computer never checked its numbers against the register, so one of
+them may already be somebody else's. Such a row is not copied: the script
+says *NOT copied, the number is somebody else's*, lists each one under
+*given twice* with whose it is in the register, and ends with a failure.
+The register's card stays as it is. A person decides who keeps the
+number, and the other person is given a new card with a new number from
+the ID Maker. Names are compared ignoring case and spacing; any other
+difference (a middle initial, a misspelling) counts as somebody else, for
+a person to look at.
