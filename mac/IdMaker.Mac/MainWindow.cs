@@ -90,6 +90,22 @@ public sealed partial class MainWindow
     private readonly NSStackView _signedInActions;
     private readonly NSButton _btnRegisterTest;
     private readonly NSTextField _registerMsg = Ui.Note();
+    // printing an issued ID again: the ticked ones, and the card of the one shown (Reprint.cs in Core)
+    private readonly NSButton _btnReprintTicked;
+    private readonly NSStackView _issuedPreview;
+    private readonly NSTextField _issuedPreviewHead = Ui.Label("", bold: true, maxWidth: 280);
+    private readonly NSImageView _issuedPreviewImage = Ui.Picture(IssuedPreviewWide, IssuedPreviewWide * CardConfig.CardHeightMm / CardConfig.CardWidthMm);
+    private readonly NSTextField _issuedPreviewNote = Ui.Note();
+    private readonly NSButton _btnReprintShown;
+    private readonly NSTextField _issuedPreviewMsg = Ui.Note();
+    private const double IssuedPreviewWide = 160;
+    private string _previewShown = "";
+    private readonly List<(NSButton Tick, NSButton Show)> _issuedRows = new();
+    // the line over the form while an issued ID is printed again
+    private readonly NSStackView _reprintBanner;
+    private readonly NSTextField _reprintHead = Ui.Label("", bold: true);
+    private readonly NSTextField _reprintNote = Ui.Note();
+    private readonly NSButton _btnSkipReprint;
     private readonly NSPopUpButton _cmbFlip;
     private readonly NSButton _chkRotate;
 
@@ -161,6 +177,10 @@ public sealed partial class MainWindow
     private readonly NSTextField _sigHelp = Ui.Note();
     private readonly NSTextField _sigMsg = Ui.Error();
     private readonly NSTextField _tabletNote = Ui.Note();
+    private readonly NSStackView _sigSizeBox;
+    private readonly NSSlider _sldSigSize = new() { MinValue = 50, MaxValue = 150, DoubleValue = 100, TranslatesAutoresizingMaskIntoConstraints = false };
+    private readonly NSTextField _sigSizeOut = Ui.Label("100 %");
+    private readonly NSButton _btnSigSizeReset;
     // step 5
     private readonly NSTextField _checkHeading = Ui.Heading("Is everything correct?");
     private readonly NSTextField _reviewSub = Ui.Note();
@@ -227,8 +247,11 @@ public sealed partial class MainWindow
         _signInForm = Ui.Column(6, Ui.Label("Email", maxWidth: 280), _txtSignInEmail, Ui.Label("Password", maxWidth: 280), _txtSignInPassword, _btnSignIn);
         _btnRegisterTest = Ui.Button("Check the register", () => _ = CheckRegister());
         _signedInActions = Ui.Row(8, _btnRegisterTest, Ui.Button("Sign out", SignOut));
+        _btnReprintTicked = Ui.Button("", () => StartReprint(_session.ReprintTicked));
+        _btnReprintShown = Ui.Button("Print again", () => StartReprint(_session.ReprintShown));
+        _issuedPreview = Ui.Column(6, _issuedPreviewHead, _issuedPreviewImage, _issuedPreviewNote, _btnReprintShown, _issuedPreviewMsg);
         _toolRegister = Ui.Column(10,
-            _refusedPanel, _registerNote, _registerList,
+            _refusedPanel, _registerNote, _registerList, _btnReprintTicked, _issuedPreview,
             Ui.Row(8, _btnRegisterCsv, Ui.Button("Bring in a saved list", ImportRegisterCsv)),
             Ui.Label("Shared register", bold: true, maxWidth: 280), _registerAccount, _signInForm, _signedInActions, _registerMsg);
         _cmbFlip = Ui.Popup("How your printer turns the paper over", new[] { "On the long edge (usual)", "On the short edge" }, index =>
@@ -247,7 +270,7 @@ public sealed partial class MainWindow
         _toolDesign = BuildDesignTool();
         _drawer = Ui.Column(12, Ui.Row(12, _drawerTitle, Ui.Button("Close", CloseTool)), _toolRegister, _toolBatch, _toolPrinter, _toolDesign);
         _drawer.WidthAnchor.ConstraintEqualTo(300).Active = true;
-        foreach (var label in new[] { _refusedNote, _registerNote, _registerAccount, _registerMsg }) label.PreferredMaxLayoutWidth = 280;
+        foreach (var label in new[] { _refusedNote, _registerNote, _registerAccount, _registerMsg, _issuedPreviewNote, _issuedPreviewMsg }) label.PreferredMaxLayoutWidth = 280;
 
         /* ---- the stage ---- */
         _sideTabs.SetLabel("Front", 0);
@@ -395,10 +418,25 @@ public sealed partial class MainWindow
         // step 4: signature
         _btnSign = Ui.Button("Sign now", SignNow);
         _btnClearSig = Ui.Button("Clear", () => { _sigError = ""; _session.SetSignature(null); Render(); });
+        // with a signature: its size on the card. A scan with tall loops comes out small.
+        _sldSigSize.WidthAnchor.ConstraintEqualTo(220).Active = true;
+        _sldSigSize.Activated += (_, _) =>
+        {
+            if (_syncing) return;
+            _session.SetSignatureSize(_sldSigSize.DoubleValue / 100);
+            _front = true;
+            Render();
+        };
+        _btnSigSizeReset = Ui.Button("Fit the box", () => { _session.SetSignatureSize(1); Render(); });
+        Ui.Says(_btnSigSizeReset, "Put the signature back to the size that fits its box");
+        _sigSizeBox = Ui.Column(4,
+            Ui.Row(10, Ui.Label("Size on the card", maxWidth: 120), _sldSigSize, _sigSizeOut, _btnSigSizeReset),
+            Ui.Note("You can also scroll over the card. It stays clear of the job title and the employee number."));
         _steps[3] = Ui.Column(8,
             Ui.Heading("Their signature"),
             _sigImage,
             Ui.Row(8, _btnSign, Ui.Button("Use a scan instead", ChooseSignatureScan), _btnClearSig),
+            _sigSizeBox,
             _sigHelp, _sigMsg, _tabletNote, _btnDriver, _driverMsg);
         _btnDriver.Activated += (_, _) => _ = RunDriverInstall();
         _driverMsg.PreferredMaxLayoutWidth = (nfloat)Ui.TextWidth;
@@ -444,7 +482,9 @@ public sealed partial class MainWindow
 
         _btnBack = Ui.Button("Back", () => { var from = _session.StepIndex; _session.Back(); AfterMove(from); });
         _btnNext = Ui.Button("Next", () => AfterMove(_session.StepIndex, _session.NextStep()), primary: true);
-        var form = Ui.Column(12, chips);
+        _btnSkipReprint = Ui.Button("", SkipReprint);
+        _reprintBanner = Ui.Column(4, _reprintHead, _reprintNote, _btnSkipReprint);
+        var form = Ui.Column(12, chips, _reprintBanner);
         foreach (var step in _steps) form.AddArrangedSubview(step);
         form.AddArrangedSubview(Ui.Row(8, _btnBack, _btnNext));
         form.AddArrangedSubview(_blocked);
@@ -648,6 +688,15 @@ public sealed partial class MainWindow
             Ui.SetText(_msgSeq, m.Number.Line);
             _txtSeq.AccessibilityHelp = m.Number.Error;
             Ui.SetText(_txtSeq, s.Seq);
+            // an issued ID printed again keeps the year of its number, which may be further back than the usual few
+            var years = s.YearsOffered().ToList();
+            if (!years.SequenceEqual(_years))
+            {
+                _years.Clear();
+                _years.AddRange(years);
+                _cmbYear.RemoveAllItems();
+                foreach (var year in years) _cmbYear.AddItem(year.ToString(CultureInfo.InvariantCulture));
+            }
             _cmbYear.SelectItem(Math.Max(0, _years.IndexOf(s.Year)));
             Ui.Show(_reissueWrap, m.Number.ReissueShown);
             _chkReissue.State = s.Reissue ? NSCellStateValue.On : NSCellStateValue.Off;
@@ -671,6 +720,7 @@ public sealed partial class MainWindow
             _btnNext.Title = m.Footer.NextTitle;
             _btnNext.Enabled = m.Footer.NextEnabled;
 
+            RenderReprint(m.Reprint);
             RenderJob(m.Job);
             RenderTools(m);
             DrawPreview();
@@ -868,6 +918,14 @@ public sealed partial class MainWindow
         Ui.Show(_sigMsg, v.MessageShown);
         Ui.SetText(_sigMsg, v.Message);
         RenderDriver(v.TabletNote);
+
+        Ui.Show(_sigSizeBox, v.SizeShown);
+        // the range first, so the value is not clamped to the last signature's
+        _sldSigSize.MinValue = v.SizeMinPercent;
+        _sldSigSize.MaxValue = v.SizeMaxPercent;
+        if (Math.Abs(_sldSigSize.DoubleValue - v.SizePercent) > 0.01) _sldSigSize.DoubleValue = v.SizePercent;
+        Ui.SetText(_sigSizeOut, v.SizeText);
+        _btnSigSizeReset.Enabled = v.SizeResetEnabled;
     }
 
     // The signature as dark ink on white, the way the pad shows it.
@@ -971,6 +1029,8 @@ public sealed partial class MainWindow
         _btnDownload.Title = v.SaveTitle;
         _btnPng.Enabled = v.PicturesEnabled;
         _btnAddAnother.Enabled = v.AddAnotherEnabled;
+        // while issued IDs are printed again it goes on to the next one, and says who
+        _btnAddAnother.Title = v.AddAnotherTitle;
 
         Ui.SetText(_savedLine, $"Saved {Path.GetFileName(_savedPath)}. Print it at 100% (not “fit to page”).");
         Ui.Show(_savedNote, _savedTrouble.Length > 0);
@@ -982,6 +1042,50 @@ public sealed partial class MainWindow
         if (_session.StartedCard && !Confirm("Discard the ID you have started? The cards already in this print are kept.", "Discard")) return;
         var from = _session.StepIndex;
         _session.CancelAdding();
+        AfterMove(from);
+    }
+
+    /* ---- printing an issued ID again ------------------------------ */
+
+    private void RenderReprint(ReprintView v)
+    {
+        Ui.Show(_reprintBanner, v.Shown);
+        if (!v.Shown) return;
+        _reprintHead.TextColor = v.HeadIsWarning ? NSColor.SystemOrange : NSColor.Label;
+        Ui.SetText(_reprintHead, v.Head);
+        Ui.SetText(_reprintNote, v.Note);
+        Ui.Show(_reprintNote, v.Note.Length > 0);
+        _btnSkipReprint.Title = v.SkipTitle;
+    }
+
+    private void SkipReprint()
+    {
+        // Core says whether anything added for this person would be lost (ReprintView.SkipAsks)
+        var asks = Screen.From(_session, ScreenState()).Reprint.SkipAsks;
+        if (asks.Length > 0 && !Confirm(asks, "Leave out")) return;
+        var from = _session.StepIndex;
+        _session.SkipReprint();
+        AfterMove(from);
+    }
+
+    /// <summary>
+    /// Put the card on screen aside (asking first if something was started
+    /// on it) and fill the form from the first issued ID to print again. The
+    /// drawer goes away: the work is on the form now.
+    /// </summary>
+    private void StartReprint(Func<bool> start)
+    {
+        if (_session.StartedCard && !_saved && !Confirm("Discard the ID you have started? The cards already in this print are kept.", "Discard")) return;
+        var from = _session.StepIndex;
+        if (!start())
+        {
+            Render();
+            return;
+        }
+        _saved = false;
+        _reviewFileNote = "";
+        _reviewError = "";
+        _tool = null;
         AfterMove(from);
     }
 
@@ -1215,16 +1319,66 @@ public sealed partial class MainWindow
         Ui.SetText(_registerNote, v.Note);
         Ui.SetText(_registerMsg, _registerMessage);
         Ui.Show(_registerMsg, _registerMessage.Length > 0);
-        if (v.Key == _registerShown) return;
-        _registerShown = v.Key;
-        foreach (var old in _registerList.ArrangedSubviews) { _registerList.RemoveArrangedSubview(old); old.RemoveFromSuperview(); }
-        foreach (var entry in v.Rows)
+        RenderIssuedPreview(v);
+        if (v.Key != _registerShown)
         {
-            _registerList.AddArrangedSubview(Ui.Column(1,
-                Ui.Label($"{entry.Head} · {entry.When}", bold: true, maxWidth: 280),
-                Ui.Label(entry.Detail, 12, muted: true, maxWidth: 280)));
+            _registerShown = v.Key;
+            foreach (var old in _registerList.ArrangedSubviews) { _registerList.RemoveArrangedSubview(old); old.RemoveFromSuperview(); }
+            _issuedRows.Clear();
+            foreach (var entry in v.Rows)
+            {
+                var id = entry.Id;
+                // a tick to print it again with others, and a button that shows its card under the list
+                var tick = Ui.Check("", on => { _session.TickIssued(id, on); Render(); });
+                var show = Ui.Button(entry.ShowTitle, () => { _session.ShowIssued(id); Render(); });
+                _issuedRows.Add((tick, show));
+                _registerList.AddArrangedSubview(Ui.Row(8,
+                    tick,
+                    Ui.Column(1,
+                        Ui.Label($"{entry.Head} · {entry.When}", bold: true, maxWidth: 170),
+                        Ui.Label(entry.Detail, 12, muted: true, maxWidth: 170)),
+                    show));
+            }
+            if (v.More.Length > 0) _registerList.AddArrangedSubview(Ui.Label(v.More, 12, muted: true, maxWidth: 280));
         }
-        if (v.More.Length > 0) _registerList.AddArrangedSubview(Ui.Label(v.More, 12, muted: true, maxWidth: 280));
+        // a row's tick, and whether its card is the one showing, are set where they stand: the focus stays put
+        for (var i = 0; i < _issuedRows.Count && i < v.Rows.Count; i++)
+        {
+            var (tick, show) = _issuedRows[i];
+            var entry = v.Rows[i];
+            tick.State = entry.Ticked ? NSCellStateValue.On : NSCellStateValue.Off;
+            Ui.Says(tick, entry.TickSays);
+            show.Title = entry.ShowTitle;
+            Ui.Says(show, entry.Says);
+        }
+    }
+
+    /// <summary>The card of the issued ID shown, and the buttons that print issued IDs again.</summary>
+    private void RenderIssuedPreview(RegisterView v)
+    {
+        _btnReprintTicked.Title = v.ReprintTicked;
+        Ui.Show(_btnReprintTicked, v.ReprintTicked.Length > 0);
+        Ui.Show(_issuedPreview, v.Preview is not null);
+        if (v.Preview is not { } p)
+        {
+            _previewShown = "";
+            return;
+        }
+        // drawn again only when what it shows changes (another ID, the same one issued again, another design),
+        // at twice the size it is shown for a Retina screen
+        var drawn = $"{p.Id}|{p.IssuedOn}|{p.Card.Name}|{p.Card.Title}|{System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(_art)}|{System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(_session.Geometry)}";
+        if (drawn != _previewShown && _art is not null && _renderer is not null)
+        {
+            _previewShown = drawn;
+            _issuedPreviewImage.Image = Ui.ToNsImage(_renderer.RenderFront(_art, _session.Geometry, p.Card, 2 * IssuedPreviewWide / CardConfig.CardWidthMm), IssuedPreviewWide);
+            Ui.Says(_issuedPreviewImage, p.Says);
+        }
+        Ui.SetText(_issuedPreviewHead, $"{p.Id} · {p.Name}");
+        Ui.SetText(_issuedPreviewNote, p.Note);
+        _btnReprintShown.Title = p.ReprintTitle;
+        _btnReprintShown.Enabled = p.ReprintEnabled;
+        Ui.SetText(_issuedPreviewMsg, p.ReprintNote);
+        Ui.Show(_issuedPreviewMsg, p.ReprintNote.Length > 0);
     }
 
     private void SaveRegisterCsv()
@@ -1352,4 +1506,15 @@ public sealed partial class MainWindow
     internal string RefusedLine => _refusedNote.StringValue;
     internal NSButton RefusedDoneButton => _btnRefusedDone;
     internal bool SignInFormShown => !_signInForm.Hidden && !_drawer.Hidden;
+    internal NSButton RegisterRailButton => _railRegister;
+    internal IReadOnlyList<(NSButton Tick, NSButton Show)> IssuedRows => _issuedRows;
+    internal bool IssuedPreviewShown => !_issuedPreview.Hidden && !_drawer.Hidden && _issuedPreviewImage.Image is not null;
+    internal string IssuedPreviewLine => _issuedPreviewHead.StringValue;
+    internal NSButton ReprintShownButton => _btnReprintShown;
+    internal NSButton ReprintTickedButton => _btnReprintTicked;
+    internal bool DrawerShown => !_drawer.Hidden;
+    internal string ReprintLine => _reprintBanner.Hidden ? "" : _reprintHead.StringValue;
+    internal string ReprintNoteLine => _reprintBanner.Hidden ? "" : _reprintNote.StringValue;
+    internal NSButton SkipReprintButton => _btnSkipReprint;
+    internal NSButton AddAnotherButton => _btnAddAnother;
 }

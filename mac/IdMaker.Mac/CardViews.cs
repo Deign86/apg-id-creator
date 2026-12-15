@@ -19,6 +19,8 @@ internal sealed class PhotoDragView : NSView
     /// <summary>How far the pointer is from where the drag began, in points.</summary>
     public Action<double, double> Dragged { get; set; } = (_, _) => { };
     public Action Ended { get; set; } = () => { };
+    /// <summary>May the wheel be taken right now? (The photo's size, or on the signature step the signature's.)</summary>
+    public Func<bool> CanWheel { get; set; } = () => false;
     /// <summary>One step larger (true) or smaller.</summary>
     public Action<bool> Wheel { get; set; } = _ => { };
 
@@ -47,7 +49,7 @@ internal sealed class PhotoDragView : NSView
 
     public override void ScrollWheel(NSEvent theEvent)
     {
-        if (!CanDrag()) { base.ScrollWheel(theEvent); return; }
+        if (!CanWheel()) { base.ScrollWheel(theEvent); return; }
         // A wheel sends whole clicks; a trackpad sends a stream of small moves, which add up to one step every ten points.
         _scrolled += theEvent.HasPreciseScrollingDeltas ? theEvent.ScrollingDeltaY : theEvent.ScrollingDeltaY * 10;
         while (Math.Abs(_scrolled) >= 10)

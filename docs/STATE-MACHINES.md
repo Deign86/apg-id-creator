@@ -32,13 +32,19 @@ Issues, ranked by what they could cost, are at the [end](#issues).
 
 **Purpose.** Which of the five steps is open. **Code:** `IdMaker.Core/Session.cs`
 (`FurthestStep`, `GoStep`, `NextStep`, `ChipPressed`, `AddAnother`,
-`CancelAdding`, `RemoveFromQueue`, `ClearCard`).
+`CancelAdding`, `RemoveFromQueue`, `ClearCard`) and
+`IdMaker.Core/Reprint.cs` (`StartReprint`, `FillFrom`, `FillNext`,
+`SkipReprint`).
 
 **States.** `StepIndex` 0–4: Name, Job & number, Photo, Signature,
 Check. The employee number shares step 1 with the job title (it used to be
 a step of its own, which left a page nearly empty). On Check there are two sub-states the screen tells apart: a
 finished card on the form (`Ready()`), or a blank form with cards in
 `Queue` ("printing what is already queued").
+
+Alongside the step, an issued ID may be being printed again: `ReprintOf`
+is the issued ID the card on screen was filled from, and
+`ReprintsWaiting` the ones ticked with it that come after.
 
 **Invariants.**
 
@@ -49,6 +55,14 @@ finished card on the form (`Ready()`), or a blank form with cards in
   already made).
 - I3. On Check there is always something to print: `JobCards()` is not
   empty.
+- I4. `ReprintOf` is set only by filling the form from an issued ID, and
+  goes with the card (`ClearCard`). `ReprintsWaiting` empties only by
+  going through it, Stop adding, a new run, or a whole new ID. Nobody waits
+  twice, and nobody waits who is already in `Queue`.
+- I5. A card filled from an issued ID is a replacement only while its
+  number is still that ID's (`StillReprinting`). A number typed over it
+  makes a new card (`SetSeq` clears `Reissue`), and the line over the form
+  says so.
 
 | From | Event | Guard | To | Side effects | Code |
 | --- | --- | --- | --- | --- | --- |
@@ -58,8 +72,13 @@ finished card on the form (`Ready()`), or a blank form with cards in
 | any | chip i | i ≤ furthest | i | | `ChipPressed` |
 | any | chip i | i > furthest | furthest | refusal names the step in the way | `ChipPressed` |
 | n > 0 | Back | | n − 1 | | `Back` |
-| 4 | Add another ID | card finished | 0 | card moved to `Queue`; form cleared | `AddAnother` |
-| < 4 | Stop adding | queue not empty | 4 (forced) | form cleared, queue kept | `CancelAdding` |
+| 4 | Add another ID | card finished, nobody waiting | 0 | card moved to `Queue`; form cleared | `AddAnother` |
+| 4 | Go on to (name) | card finished, someone waiting | first unfinished step of theirs, normally 2 | card moved to `Queue`; form filled from the next issued ID | `AddAnother` → `FillNext` |
+| any | Print again (one, or the ticked) | someone not already queued | first unfinished step, normally 2 | card on screen put aside, queue kept; form filled from the register, `Reissue` on; the rest wait | `StartReprint` |
+| any | Skip to (name) | someone waiting | first unfinished step of theirs | form filled from the next | `SkipReprint` |
+| any | Leave this person out | nobody waiting, queue not empty | 4 (forced) | as Stop adding | `SkipReprint` → `CancelAdding` |
+| any | Stop printing this again | nobody waiting, nothing queued | 0 | form cleared | `SkipReprint` → `NewId` |
+| < 4 | Stop adding | queue not empty | 4 (forced) | form cleared, queue kept, nobody left waiting | `CancelAdding` |
 | 4 | Remove queued card | it was the last, and the form is blank | 0 | | `RemoveFromQueue` |
 | 4 | Start a new ID | print saved | 0 | form and queue cleared | `NewId` |
 | any | register answers late | the number is a duplicate | 1 | refusal about step 2 | `SettleDuplicate` |
@@ -95,7 +114,11 @@ queue of the print in progress.
 - I3. An answer is applied only to the number it was asked about
   (`_dupToken`).
 - I4. `Taken` blocks unless "Replacement card" is ticked; a number
-  already in this print's queue blocks regardless.
+  already in this print's queue blocks regardless, ticked or not
+  (`Problems`; test `A_number_waiting_in_this_print_is_never_passed_as_a_replacement`).
+  Before printing again it could only be ticked for a number already
+  issued; filling the form from an issued ID ticks it by itself, so the
+  rule is now written where it is decided.
 
 | From | Event | Guard | To | Side effects | Code |
 | --- | --- | --- | --- | --- | --- |
@@ -312,6 +335,7 @@ buttons).
 | editing | Discard changes | | design | snapshot restored | `BtnTplCancel_Click` |
 | editing | Close, Escape, another tool | | that state | changes kept, as with Keep | `RenderTools` |
 | design | card started | | none | drawer closed | `RenderTools` |
+| register | Print again, or Print the ticked IDs again | someone to print | none | the form is where the work is now | `StartReprint` |
 
 **Checked and holding.** Closing the drawer by another route while
 editing does not strand the boxes on the card with the form disabled
