@@ -1,4 +1,44 @@
-# Alpha Premier ID Maker
+<p align="center">
+  <img src="windows/IdMaker.App/AppIcon.png" width="112" alt="Alpha Premier ID Maker icon" />
+</p>
+
+<h1 align="center">Alpha Premier ID Maker</h1>
+
+<p align="center">
+  <strong>Makes employee ID cards for Alpha Premier Group of Companies.</strong><br />
+  Type the details, add a photo and a signature, and print a bank-card size ID.
+</p>
+
+<p align="center">
+  <a href="https://github.com/Deign86/apg-id-creator/releases/latest"><img src="https://img.shields.io/github/v/release/Deign86/apg-id-creator?style=flat-square&color=C6A254&labelColor=151613&label=version" alt="Latest release" /></a>
+  <img src="https://img.shields.io/badge/platform-Windows%20%C2%B7%20macOS-C6A254?style=flat-square&labelColor=151613" alt="platform Windows · macOS" />
+  <img src="https://img.shields.io/badge/.NET-8%20WPF%20%C2%B7%2010%20AppKit-C6A254?style=flat-square&labelColor=151613" alt=".NET 8 WPF · 10 AppKit" />
+  <img src="https://img.shields.io/badge/photos-stay%20on%20this%20computer-C6A254?style=flat-square&labelColor=151613" alt="photos stay on this computer" />
+  <img src="https://img.shields.io/badge/output-PDF-C6A254?style=flat-square&labelColor=151613" alt="output PDF" />
+</p>
+
+<p align="center">
+  <a href="#overview">Overview</a> ·
+  <a href="#download">Download</a> ·
+  <a href="#making-an-id">Make an ID</a> ·
+  <a href="#printing">Printing</a> ·
+  <a href="#making-many-cards-at-once">Batch</a> ·
+  <a href="#changing-the-card-design">Card design</a> ·
+  <a href="#getting-help">Help</a> ·
+  <a href="#the-apg-systems">APG systems</a>
+</p>
+
+<p align="center">
+  <img src="docs/screenshots/step-2-number.png" width="800" alt="The ID Maker with the card on the left and the job and employee number form on the right" />
+</p>
+
+<p align="center">
+  <em>The card fills in as you type. The name and number here are made up.</em>
+</p>
+
+---
+
+## Overview
 
 Makes employee ID cards for Alpha Premier Group of Companies.
 
@@ -6,9 +46,7 @@ You type in the person's details, add their photo and signature, and the
 app gives you a PDF to print. The cards come out bank-card size, ready to
 cut.
 
----
-
-## Installing it
+## Download
 
 1. Get **`AlphaPremierIdMaker-Setup`** from IT, or from the Releases page
    of this repository.
@@ -77,12 +115,14 @@ Your issued-ID list and settings are kept.
 stays in your Library folder (Application Support → Alpha Premier → ID
 Maker).
 
----
-
 ## Making an ID
 
 Open the app and work through the five steps. It will not let you move on
 until the step you are on is complete, so you cannot forget anything.
+
+<p align="center">
+  <img src="docs/screenshots/step-1-name.png" width="800" alt="Step 1, the name, with the card drawn beside the form" />
+</p>
 
 **1. Name** — last name, first name, middle name, suffix. Type them
 normally; if you type all in small letters the app fixes the capitals when
@@ -135,8 +175,6 @@ of the printer. Check the name, title and number, then press **Save the
 PDF** (at the bottom right, where Next was) and choose where to keep it. The card counts as issued once the file
 is saved.
 
----
-
 ## Printing
 
 Open the PDF and print it at **100%** — not "fit to page", or the cards
@@ -160,8 +198,6 @@ waiting is listed under the preview.
 
 Changed your mind? **Stop adding and go back to the print** takes you back
 with everyone already added still there.
-
----
 
 ## Making many cards at once
 
@@ -199,8 +235,6 @@ printed with the signature space empty, and says so in the list.
 
 Up to 200 people at a time.
 
----
-
 ## Changing the card design
 
 Two things can be changed here without waiting for a new version of the
@@ -236,8 +270,6 @@ put a darker shape behind it.
 **Go back to the built-in design** puts the original card and its original
 layout back at any time.
 
----
-
 ## Light and dark
 
 The app follows Windows: if Windows is set to dark mode, so is the app,
@@ -248,8 +280,6 @@ or dark whatever Windows is set to, choose **Light** or **Dark** under
 following Windows. The choice is remembered on this computer. The printed
 card looks the same either way. (On the Mac the app follows macOS, as
 before.)
-
----
 
 ## Things that might confuse you
 
@@ -297,8 +327,6 @@ turns the paper over* to **short edge**, and print again.
 **The cards come out the wrong size.** The printer was set to shrink the
 page. Print at 100% or "actual size".
 
----
-
 ## What the app keeps
 
 **It never stores photographs, and never sends them anywhere.** The photo
@@ -320,8 +348,6 @@ the next time it starts with the internet working.
 replaced or wiped, the register still has everything. A card in it cannot
 be changed or removed from the app, by anyone.
 
----
-
 ## Getting help
 
 If you look after the app itself, see **[windows/README.md](windows/README.md)**.
@@ -329,3 +355,21 @@ If you look after the app itself, see **[windows/README.md](windows/README.md)**
 If someone is redesigning the card, give them
 **[TEMPLATE-SPEC.md](TEMPLATE-SPEC.md)** — it says what size to work at and
 which parts of the card the app draws itself.
+
+## The APG systems
+
+| System | What it is for |
+| --- | --- |
+| [Keystone](https://github.com/Deign86/apg-keystone) | The admin app: vouchers, funds, billing, directory and payroll |
+| [Alpha Premier Attendance](https://github.com/Deign86/alpha-premier-attendance) | The front desk RFID kiosk, live attendance and intern payroll |
+| [Alpha Premier Branding Studio](https://github.com/Deign86/Alpha_Branding) | Puts the Alpha Premier frame on property photos and videos |
+| [APG Onboard, Certify and Daily Progress](https://github.com/Deign86/apg-onboarding-system) | Intern records, certificates and the daily work log |
+| **Alpha Premier ID Maker** | Makes and prints the employee and intern ID cards |
+| [Alpha Premier Group website](https://github.com/Deign86/apg-website) | The public website, listings, careers and its admin portal |
+
+---
+
+<p align="center">
+  <strong>Alpha Premier Group of Companies</strong><br />
+  <a href="https://github.com/Deign86/apg-id-creator">Deign86/apg-id-creator</a>
+</p>
