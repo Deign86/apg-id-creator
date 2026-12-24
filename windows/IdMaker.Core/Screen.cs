@@ -140,10 +140,12 @@ public sealed record IssuedRow(string Head, string When, string Detail, string I
 
 /// <param name="Preview">The card of the row pressed, or null.</param>
 /// <param name="ReprintTicked">The button that prints the ticked ones again; "" while none is ticked.</param>
+/// <param name="Correction">The boxes an issued ID is corrected in, or null while none is.</param>
+/// <param name="IssuedSays">What became of the last Edit, Save changes or Remove, or "". It stays when the card shown has gone.</param>
 public sealed record RegisterView(
     bool ExportEnabled, string Note, string Key, IReadOnlyList<IssuedRow> Rows, string More,
     string Account, bool SignInShown, bool SignedInShown, bool RefusedShown, string RefusedNote,
-    IssuedPreview? Preview, string ReprintTicked);
+    IssuedPreview? Preview, string ReprintTicked, CorrectionView? Correction, string IssuedSays, Tone IssuedSaysTone);
 
 /// <summary>What happens to the window after a move between steps.</summary>
 /// <param name="StepChanged">A different step is open than before.</param>
@@ -478,7 +480,7 @@ public sealed partial record Screen(
             Note: all.Count > 0 ? "Latest cards issued on this computer." : "No cards issued yet.",
             // which IDs are listed: the windows build the rows again only when it changes, and
             // set a row's tick and whether its card is showing in place, so the focus stays on it
-            Key: string.Join("|", all.Take(listed).Select(e => e.Id + e.IssuedAt)) + all.Count,
+            Key: string.Join("|", all.Take(listed).Select(e => e.Id + e.IssuedAt + e.Name + e.Title)) + all.Count,
             Rows: all.Take(listed).Select(e => new IssuedRow(
                 e.Id + (e.Replacement ? " (replacement)" : ""), e.IssuedOn, $"{e.Name} · {e.Title}",
                 e.Id, e.Id == s.IssuedShown, s.IssuedTicked.Contains(e.Id),
@@ -502,7 +504,10 @@ public sealed partial record Screen(
                 + $"The card made here for {r.Card.Name} is a duplicate: take it back, and make it again with a number that is free.")),
             Preview: IssuedCard(s, all),
             // counted as Session.ReprintTicked takes them: every ticked ID still in the register
-            ReprintTicked: ReprintTickedTitle(all.Count(e => s.IssuedTicked.Contains(e.Id))));
+            ReprintTicked: ReprintTickedTitle(all.Count(e => s.IssuedTicked.Contains(e.Id))),
+            Correction: CorrectionBoxes(s),
+            IssuedSays: s.IssuedSays,
+            IssuedSaysTone: s.IssuedSaysTone);
     }
 
     /* ---- moving between steps ------------------------------------- */

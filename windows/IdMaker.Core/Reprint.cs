@@ -15,9 +15,12 @@ namespace IdMaker.Core;
 /// <summary>An issued ID as Issued IDs shows it: its card as far as the register knows it, and how to print it again.</summary>
 /// <param name="Card">The front with the words, the number and its QR, and no photo or signature.</param>
 /// <param name="ReprintEnabled">False when it is already waiting in this print.</param>
+/// <param name="ChangeShown">Edit and Remove are offered: not while it is being edited.</param>
+/// <param name="ChangeEnabled">False while it is in this print, or an answer is awaited.</param>
 public sealed record IssuedPreview(
     string Id, string Name, string Title, string IssuedOn, CardData Card, string Says,
-    string Note, string ReprintTitle, bool ReprintEnabled, string ReprintNote);
+    string Note, string ReprintTitle, bool ReprintEnabled, string ReprintNote,
+    string EditTitle, string RemoveTitle, bool ChangeShown, bool ChangeEnabled);
 
 /// <summary>The line over the form while an issued ID is being printed again.</summary>
 /// <param name="SkipTitle">The button that leaves the person on screen out, named for where it goes.</param>
@@ -43,7 +46,13 @@ public sealed partial class Session
     public IReadOnlyCollection<string> IssuedTicked => _issuedTicked;
 
     /// <summary>Show this issued ID's card, or put it away if it is the one showing.</summary>
-    public void ShowIssued(string id) => IssuedShown = IssuedShown == id ? null : id;
+    public void ShowIssued(string id)
+    {
+        // one is being read or written: what is on screen stays until the answer is in
+        if (IssuedBusy) return;
+        PutAwayCorrection();
+        IssuedShown = IssuedShown == id ? null : id;
+    }
 
     public void TickIssued(string id, bool on)
     {
@@ -80,7 +89,8 @@ public sealed partial class Session
     public bool StartReprint(IReadOnlyList<RegisterEntry> entries)
     {
         var people = entries.Where(e => !Queued(e.Id)).DistinctBy(e => e.Id).ToList();
-        if (people.Count == 0) return false;
+        if (people.Count == 0 || IssuedBusy) return false;
+        PutAwayCorrection();
         ClearCard(keepQueue: true);
         _reprints.Clear();
         _reprints.AddRange(people.Skip(1));
@@ -99,18 +109,7 @@ public sealed partial class Session
     private void FillFrom(RegisterEntry e)
     {
         ReprintOf = e;
-        Last = e.Last;
-        First = e.First;
-        Middle = e.Middle;
-        Suffix = e.Suffix;
-        Kind = PersonKind.Parse(e.Kind);
-        // a card issued before the job was kept in parts has its whole title as the job
-        SetRole(Role1, e.Role1.Length > 0 ? e.Role1 : e.Role2.Length == 0 ? e.Title : "");
-        ShowRole2 = e.Role2.Length > 0;
-        SetRole(Role2, e.Role2);
-        Year = e.Year;
-        Seq = e.Seq.ToString(CultureInfo.InvariantCulture);
-        RefreshDuplicate();
+        FillWords(e);
         // after the number: a number set anew is a new card until it is said to be a replacement
         Reissue = true;
         // what the register filled in counts as answered; what it lacked is asked for as on a new card
@@ -123,6 +122,23 @@ public sealed partial class Session
             if (value.Length > 0) Touched.Add(field);
         }
         GoStep((int)Step.Photo);
+    }
+
+    /// <summary>The words and the number of an issued ID, put on the form as they were typed.</summary>
+    private void FillWords(RegisterEntry e)
+    {
+        Last = e.Last;
+        First = e.First;
+        Middle = e.Middle;
+        Suffix = e.Suffix;
+        Kind = PersonKind.Parse(e.Kind);
+        // a card issued before the job was kept in parts has its whole title as the job
+        SetRole(Role1, e.Role1.Length > 0 ? e.Role1 : e.Role2.Length == 0 ? e.Title : "");
+        ShowRole2 = e.Role2.Length > 0;
+        SetRole(Role2, e.Role2);
+        Year = e.Year;
+        Seq = e.Seq.ToString(CultureInfo.InvariantCulture);
+        RefreshDuplicate();
     }
 
     // A title on this computer's list is picked; any other is typed under "Other…", as it was when the card was made.
@@ -196,13 +212,18 @@ public sealed partial record Screen
     {
         if (s.IssuedShown is not { } id || all.FirstOrDefault(e => e.Id == id) is not { } e) return null;
         var queued = s.Queue.Any(q => q.Id == e.Id);
+        var editing = s.Correcting is not null;
         return new IssuedPreview(
             e.Id, e.Name, e.Title, e.IssuedOn, Session.PreviewCard(e),
             Says: $"The front of {e.Id}, for {e.Name}, without the photo and the signature",
             Note: "The photo and signature are not kept. They are taken again when it is printed again.",
             ReprintTitle: "Print again",
-            ReprintEnabled: !queued,
-            ReprintNote: queued ? "Already waiting in this print." : "");
+            ReprintEnabled: !queued && !editing && !s.IssuedBusy,
+            ReprintNote: queued ? "Already waiting in this print." : editing ? "Save or cancel the changes first." : s.InThisPrint(e.Id),
+            EditTitle: "Edit",
+            RemoveTitle: "Remove",
+            ChangeShown: !editing,
+            ChangeEnabled: !s.IssuedBusy && s.InThisPrint(e.Id).Length == 0);
     }
 
     /// <summary>What the button under the list says that prints the ticked IDs again; "" while none is ticked.</summary>

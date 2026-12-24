@@ -734,7 +734,7 @@ public class RegisterTests
         Assert.Equal(FakeFirebase.Email, doc["byEmail"]!["stringValue"]!.ToString());
         Assert.Equal(0, r.WaitingForShared);
 
-        // a card is only ever created: the app has no request that changes or removes one
+        // issuing a card only ever creates: nothing already there is changed or removed by it (correcting one is CorrectionTests)
         Assert.DoesNotContain(firebase.Requests, q => q.StartsWith("PATCH ") || q.StartsWith("PUT ") || q.StartsWith("DELETE "));
         // and no photograph, or anything like one, goes with it
         Assert.Equal(new[] { "by", "byEmail", "first", "id", "issuedAt", "last", "middle", "name", "replacement", "role1", "role2", "seq", "suffix", "title", "year" },

@@ -16,10 +16,11 @@
 // cannot be the slowest part of the form.
 //
 // The read is the fast check; the write is the one that cannot be wrong.
-// Each number is one document, named by the number, and it is only ever
-// created: the register refuses to create a document that is already
-// there, and its rules refuse every change or removal. Two computers
-// issuing the same number at the same moment cannot both succeed.
+// Each number is one document, named by the number, and issuing a card only
+// ever creates one: the register refuses to create a document that is
+// already there. Two computers issuing the same number at the same moment
+// cannot both succeed. Correcting or removing an issued ID is a different
+// request, made only when an operator asks for it (RegisterEdit.cs).
 
 using System.Globalization;
 using System.Net;
@@ -165,6 +166,9 @@ public static class RegisterFields
     /// <summary>The two fields the register adds to every document it sends: who issued it. They are not part of an entry.</summary>
     public const string By = "by", ByEmail = "byEmail";
 
+    /// <summary>The two fields a correction adds, and only a correction: who made it, and when (ISO 8601, UTC). A new document never has them.</summary>
+    public const string EditedBy = "editedBy", EditedAt = "editedAt";
+
     public static RegisterField Named(string name) => All.First(f => f.Name == name);
 
     /// <summary>The columns of the saved list, in the order it has always had: the person, then the card.</summary>
@@ -194,7 +198,13 @@ public static class PersonKind
 /// <summary>A failure the operator can act on: its message is shown as it is.</summary>
 public sealed class RegisterException : Exception
 {
-    public RegisterException(string message) : base(message) { }
+    /// <summary>
+    /// The request may have reached the register and been acted on, though no
+    /// answer came back. False when it is known never to have left.
+    /// </summary>
+    public bool MayHaveArrived { get; }
+
+    public RegisterException(string message, bool mayHaveArrived = false) : base(message) { MayHaveArrived = mayHaveArrived; }
 }
 
 public sealed record PingResult(bool Ok, int Rows, string Error);
@@ -211,6 +221,10 @@ public sealed record RegisterProject(string ProjectId, string ApiKey, string Com
     /// <summary>Where the company's documents are; the register is the list "idreg" under it.</summary>
     public string Documents =>
         $"https://firestore.googleapis.com/v1/projects/{Uri.EscapeDataString(ProjectId)}/databases/(default)/documents/keystone/{Uri.EscapeDataString(Company)}";
+    /// <summary>Several writes at once: all of them are made, or none.</summary>
+    public string CommitUrl => $"https://firestore.googleapis.com/v1/projects/{Uri.EscapeDataString(ProjectId)}/databases/(default)/documents:commit";
+    /// <summary>A document of the register as a commit names it: "APG-2026-124", or a replacement's path under it.</summary>
+    public string DocumentName(string path) => $"projects/{ProjectId}/databases/(default)/documents/keystone/{Company}/idreg/{path}";
 }
 
 /// <summary>
@@ -248,6 +262,7 @@ public sealed partial class Register
 {
     private const string Key = "register";
     private const string OutboxKey = "register-outbox";
+    private const string UnsentKey = "register-outbox-unsent";
     private const string RefusedKey = "register-refused";
     private const string SignInKey = "register-signin";
     private const string ListName = "idreg";
@@ -268,12 +283,21 @@ public sealed partial class Register
     private string? _idToken;                               // the short-lived pass Firebase gives for a sign-in
     private DateTimeOffset _idTokenUntil;
     private Task<string?>? _refreshing;                     // the renewal in flight, so ten callers make one request
+    private int _corrections;                               // goes up when an issued ID is changed or removed here, so a read from before it is not kept
 
     /// <summary>The project the app ships with. Null is no shared register; tests point it somewhere that does not exist.</summary>
     public RegisterProject? Project { get; init; } = CardConfig.Register;
 
     /// <summary>The time, for deciding when a pass has run out. Tests set it.</summary>
     public Func<DateTimeOffset> Clock { get; init; } = () => DateTimeOffset.UtcNow;
+
+    /// <summary>
+    /// Is this failure one where the request never left the computer? .NET
+    /// says so itself (HttpRequestError) over its own connections; the Mac's
+    /// says it in its own words, which the Mac app reads here.
+    /// </summary>
+    public Func<HttpRequestException, bool> NeverLeft { get; init; } = e => e.HttpRequestError is
+        HttpRequestError.NameResolutionError or HttpRequestError.ConnectionError or HttpRequestError.SecureConnectionError or HttpRequestError.ProxyTunnelError;
 
     /// <param name="keeper">Wraps the sign-in for the disk. Without one the sign-in lasts for this run only and is never written.</param>
     public Register(IKeyValueStore store, HttpMessageHandler? handler = null, ISecretKeeper? keeper = null)
@@ -587,11 +611,11 @@ public sealed partial class Register
         }
         catch (OperationCanceledException)
         {
-            throw new RegisterException($"No answer from the shared register within {seconds} seconds. Check this computer is online and try once more.");
+            throw new RegisterException($"No answer from the shared register within {seconds} seconds. Check this computer is online and try once more.", mayHaveArrived: true);
         }
-        catch (HttpRequestException)
+        catch (HttpRequestException e)
         {
-            throw new RegisterException("This computer could not reach the shared register. Check it is online.");
+            throw new RegisterException("This computer could not reach the shared register. Check it is online.", mayHaveArrived: !NeverLeft(e));
         }
         catch (Exception e) when (e is UriFormatException or InvalidOperationException)
         {
@@ -604,18 +628,18 @@ public sealed partial class Register
             try { text = await r.Content.ReadAsStringAsync(cts.Token).ConfigureAwait(false); }
             catch (OperationCanceledException)
             {
-                throw new RegisterException($"No answer from the shared register within {seconds} seconds. Try once more.");
+                throw new RegisterException($"No answer from the shared register within {seconds} seconds. Try once more.", mayHaveArrived: true);
             }
             catch (HttpRequestException)
             {
-                throw new RegisterException("The connection to the shared register dropped. Check this computer is online and try once more.");
+                throw new RegisterException("The connection to the shared register dropped. Check this computer is online and try once more.", mayHaveArrived: true);
             }
             if (string.IsNullOrWhiteSpace(text)) return new Answer(r.StatusCode, null);
             try { return new Answer(r.StatusCode, JsonNode.Parse(text)); }
             catch (JsonException)
             {
                 // a captive Wi-Fi page or a proxy's error page, not the register
-                if (r.IsSuccessStatusCode) throw new RegisterException("Something between this computer and the shared register answered instead of it (a Wi-Fi sign-in page, usually). Open a web page to check the connection, then try again.");
+                if (r.IsSuccessStatusCode) throw new RegisterException("Something between this computer and the shared register answered instead of it (a Wi-Fi sign-in page, usually). Open a web page to check the connection, then try again.", mayHaveArrived: true);
                 return new Answer(r.StatusCode, null);
             }
         }
@@ -662,15 +686,20 @@ public sealed partial class Register
     {
         var fields = new JsonObject();
         foreach (var field in RegisterFields.All.Where(f => !f.OnlyWhenKnown)) fields[field.Name] = Wrapped(field, e);
-        // who issued it: the rules check this is the account making the request
-        fields[RegisterFields.By] = Str(by.Uid);
-        fields[RegisterFields.ByEmail] = Str(by.Email);
+        SignAs(fields, by);
         foreach (var field in RegisterFields.All.Where(f => f.OnlyWhenKnown))
         {
             // a kind is "intern", "employee" or not there
             if (field.Sent(e) is { Length: > 0 } known) fields[field.Name] = Str(known);
         }
         return new JsonObject { ["fields"] = fields };
+    }
+
+    // who issued it: the rules check this is the account making the request
+    private static void SignAs(JsonObject fields, SavedSignIn by)
+    {
+        fields[RegisterFields.By] = Str(by.Uid);
+        fields[RegisterFields.ByEmail] = Str(by.Email);
     }
 
     // one value in Firestore's wrapper, by the field's kind
@@ -753,6 +782,8 @@ public sealed partial class Register
     {
         try
         {
+            int corrections;
+            lock (_gate) corrections = _corrections;
             var index = new Dictionary<string, RegisterEntry>();
             var page = "";
             for (var n = 0; n < MostPages; n++)
@@ -773,10 +804,15 @@ public sealed partial class Register
             {
                 // the sign-in changed while this was in flight: these rows were read as somebody else
                 if (version != _version) return false;
-                _index = index;
-                LastProblem = "";
+                if (corrections == _corrections)
+                {
+                    _index = index;
+                    LastProblem = "";
+                    return true;
+                }
             }
-            return true;
+            // an issued ID was changed or removed here meanwhile, and these rows may still say what it was: read again
+            return await LoadIndexCore(project, version).ConfigureAwait(false);
         }
         catch (RegisterException e)
         {
@@ -832,7 +868,37 @@ public sealed partial class Register
         {
             var list = ReadOutbox().Where(e => e.Id != entry.Id || e.IssuedAt != entry.IssuedAt).ToList();
             if (waiting) list.Add(entry);
-            _store.Set(OutboxKey, list.Count == 0 ? null : JsonSerializer.Serialize(list, StoreJson.Options));
+            WriteOutbox(list);
+        }
+    }
+
+    /// <summary>Call with the gate held.</summary>
+    private void WriteOutbox(List<RegisterEntry> list) =>
+        _store.Set(OutboxKey, list.Count == 0 ? null : JsonSerializer.Serialize(list, StoreJson.Options));
+
+    /* Which waiting cards are known never to have reached the register, so
+       they can be changed or taken out here with nobody asked. The others
+       were sent and the answer was lost (or an older version of the app put
+       them here): the register is looked at first. */
+
+    private static string UnsentMark(RegisterEntry e) => e.Id + " " + e.IssuedAt;
+
+    /// <summary>Call with the gate held.</summary>
+    private HashSet<string> ReadUnsent() => _store.Read(UnsentKey, new List<string>()).ToHashSet(StringComparer.Ordinal);
+
+    /// <summary>Call with the gate held. Marks of cards no longer waiting go with them.</summary>
+    private void WriteUnsent(HashSet<string> marks)
+    {
+        marks.IntersectWith(ReadOutbox().Select(UnsentMark));
+        if (marks.Count == 0) _store.Set(UnsentKey, null); else _store.Write(UnsentKey, marks.Order(StringComparer.Ordinal).ToList());
+    }
+
+    private void SetUnsent(RegisterEntry entry, bool unsent)
+    {
+        lock (_gate)
+        {
+            var marks = ReadUnsent();
+            if (unsent ? marks.Add(UnsentMark(entry)) : marks.Remove(UnsentMark(entry))) WriteUnsent(marks);
         }
     }
 
@@ -854,17 +920,27 @@ public sealed partial class Register
     /// <summary>The operator has dealt with the refused cards (taken them back, issued new numbers).</summary>
     public void ClearRefused() => _store.Set(RefusedKey, null);
 
+    // One writer at a time. A card being sent, or in line to be, and an issued ID being changed must
+    // not cross: the change would be made here and the card sent as it was before it.
+    private readonly SemaphoreSlim _writing = new(1, 1);
+
     /// <summary>Try again to write every waiting card. Returns how many are still waiting afterwards.</summary>
     public async Task<int> SendWaiting()
     {
         if (!Shared) return 0;
-        List<RegisterEntry> waiting;
-        lock (_gate) waiting = ReadOutbox();
-        foreach (var entry in waiting)
+        await _writing.WaitAsync().ConfigureAwait(false);
+        try
         {
-            // still out of reach: no point trying the rest
-            if ((await RecordShared(entry).ConfigureAwait(false)).Outcome == SharedOutcome.Waiting) break;
+            // read once it is this method's turn: a card changed while it waited is sent as it is now
+            List<RegisterEntry> waiting;
+            lock (_gate) waiting = ReadOutbox();
+            foreach (var entry in waiting)
+            {
+                // still out of reach: no point trying the rest
+                if ((await RecordOne(entry).ConfigureAwait(false)).Outcome == SharedOutcome.Waiting) break;
+            }
         }
+        finally { _writing.Release(); }
         return WaitingForShared;
     }
 
@@ -873,11 +949,36 @@ public sealed partial class Register
     /// not be reached, and the card is kept to be sent again by SendWaiting.
     /// Refused: the number already belongs to Holder; the card is a duplicate.
     /// </summary>
-    public async Task<SharedWrite> RecordShared(RegisterEntry entry)
+    public async Task<SharedWrite> RecordShared(RegisterEntry entry) => (await RecordShared(new[] { entry }).ConfigureAwait(false))[0];
+
+    /// <summary>The same for the cards of one print, in order, as one turn: none of them can be changed until all have been sent or kept.</summary>
+    public async Task<IReadOnlyList<SharedWrite>> RecordShared(IReadOnlyList<RegisterEntry> entries)
     {
-        if (!Shared) return new SharedWrite(SharedOutcome.Waiting);
-        var result = await Create(entry).ConfigureAwait(false);
+        if (!Shared) return entries.Select(_ => new SharedWrite(SharedOutcome.Waiting)).ToList();
+        await _writing.WaitAsync().ConfigureAwait(false);
+        try
+        {
+            var writes = new List<SharedWrite>();
+            foreach (var entry in entries) writes.Add(await RecordOne(entry).ConfigureAwait(false));
+            return writes;
+        }
+        finally { _writing.Release(); }
+    }
+
+    /// <summary>Call with the turn to write held.</summary>
+    private async Task<SharedWrite> RecordOne(RegisterEntry entry)
+    {
+        bool neverSent;
+        lock (_gate)
+        {
+            // a card not waiting yet has never been sent; one that is waiting may have been, unless it is marked
+            neverSent = !ReadOutbox().Any(e => e.Id == entry.Id && e.IssuedAt == entry.IssuedAt) || ReadUnsent().Contains(UnsentMark(entry));
+        }
+        // before it goes: if the app stops halfway, it may have got there
+        SetUnsent(entry, false);
+        var (result, mayBeThere) = await Create(entry).ConfigureAwait(false);
         SetWaiting(entry, result.Outcome == SharedOutcome.Waiting);
+        if (result.Outcome == SharedOutcome.Waiting && neverSent && !mayBeThere) SetUnsent(entry, true);
         if (result is { Outcome: SharedOutcome.Refused, Holder: { } holder }) NoteRefused(entry, holder);
         return result;
     }
@@ -898,49 +999,60 @@ public sealed partial class Register
         return new SharedWrite(SharedOutcome.Waiting);
     }
 
-    private async Task<SharedWrite> Create(RegisterEntry entry)
+    /// <summary>MayBeThere: this card was sent and what became of it is not known, so the register may hold it though it is still waiting.</summary>
+    private async Task<(SharedWrite Write, bool MayBeThere)> Create(RegisterEntry entry)
     {
+        var posting = false;            // a create is out, and its answer has not been read
+        // an error of the register's own (5xx) does not say whether the write was made
+        static bool Unclear(Answer a) => (int)a.Status >= 500;
         try
         {
             SavedSignIn? who;
             RegisterProject? project;
             lock (_gate) { who = SignInState(); project = Project; }
-            if (who is null || project is null) return new SharedWrite(SharedOutcome.Waiting);
+            if (who is null || project is null) return (new SharedWrite(SharedOutcome.Waiting), false);
 
             var number = Uri.EscapeDataString(entry.Id);
             var body = Document(entry, who);
 
             // Create, never write. A number that already has a document is refused: with 409 ("already there") when
-            // Firestore looks first, with 403 when the rules, which allow no change to a document, answer first.
+            // Firestore looks first, with 403 when the rules answer first, as a create over a document is a change to it.
             // 403 is also what a sign-in that may not use the register gets, so which it was is settled by looking.
+            posting = true;
             var made = await Ask(HttpMethod.Post, $"{project.Documents}/{ListName}?documentId={number}", body).ConfigureAwait(false);
-            if (made.Status == HttpStatusCode.OK) return new SharedWrite(SharedOutcome.Sent);
-            if (made.Status is not (HttpStatusCode.Conflict or HttpStatusCode.Forbidden)) return Unsent(made);
+            posting = false;
+            if (made.Status == HttpStatusCode.OK) return (new SharedWrite(SharedOutcome.Sent), false);
+            if (made.Status is not (HttpStatusCode.Conflict or HttpStatusCode.Forbidden)) return (Unsent(made), Unclear(made));
 
             var there = await Ask(HttpMethod.Get, $"{project.Documents}/{ListName}/{number}").ConfigureAwait(false);
             // nothing there, so the refusal was about who is asking or what was sent, not about the number
-            if (there.Status != HttpStatusCode.OK || ParseEntry(there.Body) is not { } holder) return Unsent(there.Status == HttpStatusCode.NotFound ? made : there);
+            if (there.Status != HttpStatusCode.OK || ParseEntry(there.Body) is not { } holder) return (Unsent(there.Status == HttpStatusCode.NotFound ? made : there), false);
 
             if (entry.Replacement)
             {
                 // the one exception: a replacement is recorded under the card it replaces, which stays as it was
                 var name = Uri.EscapeDataString(ReplacementName(entry));
+                posting = true;
                 var under = await Ask(HttpMethod.Post, $"{project.Documents}/{ListName}/{number}/replacements?documentId={name}", body).ConfigureAwait(false);
-                if (under.Status == HttpStatusCode.OK) return new SharedWrite(SharedOutcome.Sent);
-                if (under.Status is not (HttpStatusCode.Conflict or HttpStatusCode.Forbidden)) return Unsent(under);
+                posting = false;
+                if (under.Status == HttpStatusCode.OK) return (new SharedWrite(SharedOutcome.Sent), false);
+                if (under.Status is not (HttpStatusCode.Conflict or HttpStatusCode.Forbidden)) return (Unsent(under), Unclear(under));
                 // refused because it is already there: this same card, sent before and the answer lost
                 var again = await Ask(HttpMethod.Get, $"{project.Documents}/{ListName}/{number}/replacements/{name}").ConfigureAwait(false);
-                return again.Status == HttpStatusCode.OK ? new SharedWrite(SharedOutcome.Sent) : Unsent(again.Status == HttpStatusCode.NotFound ? under : again);
+                return (again.Status == HttpStatusCode.OK ? new SharedWrite(SharedOutcome.Sent) : Unsent(again.Status == HttpStatusCode.NotFound ? under : again), false);
             }
 
-            // this same card, sent before and the answer lost on the way back: same moment, same name, same account
-            if (holder.IssuedAt == entry.IssuedAt && holder.Name == entry.Name && Value(there.Body?["fields"]?["by"]) == who.Uid) return new SharedWrite(SharedOutcome.Sent);
-            return new SharedWrite(SharedOutcome.Refused, holder);
+            // this same card, sent before and the answer lost on the way back: same moment, same account, and the
+            // same name unless somebody has corrected it since
+            var fields = there.Body?["fields"];
+            if (holder.IssuedAt == entry.IssuedAt && Value(fields?[RegisterFields.By]) == who.Uid
+                && (holder.Name == entry.Name || Value(fields?[RegisterFields.EditedAt]).Length > 0)) return (new SharedWrite(SharedOutcome.Sent), false);
+            return (new SharedWrite(SharedOutcome.Refused, holder), false);
         }
         catch (RegisterException e)
         {
             lock (_gate) LastProblem = e.Message;
-            return new SharedWrite(SharedOutcome.Waiting);
+            return (new SharedWrite(SharedOutcome.Waiting), posting && e.MayHaveArrived);
         }
     }
 
