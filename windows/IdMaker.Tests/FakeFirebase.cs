@@ -86,7 +86,7 @@ internal sealed class FakeFirebase
     public int Renewals { get; private set; }
     public int Lists { get; private set; }
     public int Creates { get; private set; }
-    /// <summary>The body of the last PATCH or commit.</summary>
+    /// <summary>The body of the last commit.</summary>
     public string LastChange { get; private set; } = "";
     public FakeHttp Http { get; }
     public List<string> Requests => Http.Requests;
@@ -152,6 +152,16 @@ internal sealed class FakeFirebase
                 if (!there) return Error(HttpStatusCode.NotFound, "No document to update: " + Name(path), "NOT_FOUND");
                 if (write["currentDocument"]?["updateTime"]?.ToString() != UpdateTime(path)) return Stale();
                 after[path] = null;
+                continue;
+            }
+            if (write["currentDocument"]?["updateTime"]?.ToString() is { } asRead)
+            {
+                // SAFETY: as below.
+                var corrected = (JsonObject)write["update"]!["fields"]!.DeepClone();
+                // a document that has gone would be created by this, and the rules take no new card that says it was corrected
+                if (!there || !MayCorrect(Docs[path], corrected, who)) return Denied();
+                if (asRead != UpdateTime(path)) return Stale();
+                after[path] = corrected;
                 continue;
             }
             if (write["currentDocument"]?["exists"]?.ToString() != "false") return Denied();
@@ -260,19 +270,6 @@ internal sealed class FakeFirebase
             return Docs.ContainsKey(rest)
                 ? FakeHttp.Json(Doc(rest).ToJsonString())
                 : Error(HttpStatusCode.NotFound, "Document not found.", "NOT_FOUND");
-        }
-
-        if (request.Method == HttpMethod.Patch)
-        {
-            LastChange = body;
-            // SAFETY: as below.
-            var corrected = (JsonObject)JsonNode.Parse(body)!["fields"]!.DeepClone();
-            // a document that has gone would be created by this, and the rules take no new card that says it was corrected
-            if (!TakesChanges || !Docs.TryGetValue(rest, out var was) || !MayCorrect(was, corrected, who)) return Denied();
-            if (query.GetValueOrDefault("currentDocument.updateTime") != UpdateTime(rest)) return Stale();
-            Docs[rest] = corrected;
-            if (LoseNextAnswer) { LoseNextAnswer = false; throw new HttpRequestException("connection reset"); }
-            return FakeHttp.Json(Doc(rest).ToJsonString());
         }
 
         // the rules: a card is created as the account asking; every other way of writing is refused

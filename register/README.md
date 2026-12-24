@@ -157,12 +157,12 @@ Over HTTPS with `HttpClient`, with no Firebase package
 | Issue a number | `POST …/idreg?documentId=APG-2026-124` (a create) |
 | Record a replacement | `POST …/idreg/APG-2026-124/replacements?documentId=<issue time>` |
 | Read one before changing it | `GET …/idreg/APG-2026-124`, and `GET …/idreg/APG-2026-124/replacements` when the number changes or it is removed |
-| Correct one | `PATCH …/idreg/APG-2026-124?currentDocument.updateTime=<as read>` |
-| Give one another number, or remove it | `POST …/documents:commit` |
+| Correct one, give it another number, or remove it | `POST …/documents:commit`, one commit |
 
 What a change sends, which the rules check:
 
-- **The same number:** the whole document. `id`, `year`, `seq`, `by`,
+- **The same number:** an update of the whole document (with its
+  `updateTime`). `id`, `year`, `seq`, `by`,
   `byEmail`, `issuedAt` and `replacement` as they were (`byEmail` stays
   away if it was not there), the words, `kind` added or changed but never
   taken away, and `editedBy` (the account asking) and `editedAt`.

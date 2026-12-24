@@ -340,7 +340,9 @@ public class CorrectionTests
         s.SetCorrection(Field.Kind, PersonKind.Intern);
         Assert.Null(await s.SaveCorrection());
 
-        Assert.Contains($"PATCH {ListUrl}/APG-2026-124?currentDocument.updateTime={Uri.EscapeDataString(read)}", firebase.Requests);
+        var write = Assert.Single(JsonNode.Parse(firebase.LastChange)!["writes"]!.AsArray())!;
+        Assert.Equal(FakeFirebase.Project.DocumentName(Ana.Id), write["update"]!["name"]!.ToString());
+        Assert.Equal(read, write["currentDocument"]!["updateTime"]!.ToString());
         var doc = firebase.Docs[Ana.Id];
         var stamp = Value(doc, "editedAt");
         Assert.Matches(@"^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$", stamp);

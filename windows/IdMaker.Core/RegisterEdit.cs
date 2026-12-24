@@ -4,8 +4,8 @@
 // file holds the only requests that change or remove one, and each is made
 // because an operator asked for that one ID:
 //
-//   the words        PATCH of the document, on the condition that it is
-//                    still as it was when it was read
+//   the words        one commit: the document written whole, on the
+//                    condition that it is still as it was when it was read
 //   the number       one commit: the new number's document created, the old
 //                    one deleted, its replacements moved with it
 //   taking it away   one commit: the document and its replacements deleted
@@ -331,20 +331,23 @@ public sealed partial class Register
         var id = record.Local.Id;
         var moved = to is not null && to.Id != id;
         var stamp = RegisterEntry.Stamp(Clock().UtcDateTime);
-        Func<Task<Answer>> send;
+        var writes = new JsonArray();
         if (to is not null && !moved)
         {
             // the whole document as it was, the words put right, and who did it
             var fields = Reworded(record.Fields, to);
             fields[RegisterFields.EditedBy] = Str(who.Uid);
             fields[RegisterFields.EditedAt] = Str(stamp);
-            var url = $"{project.Documents}/{ListName}/{Uri.EscapeDataString(id)}?currentDocument.updateTime={Uri.EscapeDataString(record.UpdateTime)}";
-            send = () => Ask(HttpMethod.Patch, url, new JsonObject { ["fields"] = fields.DeepClone() });
+            // a commit and not a PATCH: the Firestore emulator, which the rules are tested in, misreads a PATCH's updateTime
+            writes.Add(new JsonObject
+            {
+                ["update"] = new JsonObject { ["name"] = project.DocumentName(id), ["fields"] = fields },
+                ["currentDocument"] = new JsonObject { ["updateTime"] = record.UpdateTime },
+            });
         }
         else
         {
             var replacements = await ReadReplacements(id).ConfigureAwait(false);
-            var writes = new JsonArray();
             var deletes = new List<JsonNode> { DeleteOf(project, id, record.UpdateTime) };
             if (to is not null) writes.Add(CreateOf(project, to.Id, AsNew(Reworded(record.Fields, to), to, who)));
             foreach (var r in replacements)
@@ -355,11 +358,10 @@ public sealed partial class Register
             // shortcut: a replacement recorded by another computer between this read and the commit stays under the
             // old number, where Firestore keeps it with no card above it; revisit if one is ever found there
             foreach (var d in deletes) writes.Add(d);
-            send = () => Ask(HttpMethod.Post, project.CommitUrl, new JsonObject { ["writes"] = writes });
         }
 
         Answer answer;
-        try { answer = await send().ConfigureAwait(false); }
+        try { answer = await Ask(HttpMethod.Post, project.CommitUrl, new JsonObject { ["writes"] = writes }).ConfigureAwait(false); }
         catch (RegisterException e) when (e.MayHaveArrived)
         {
             return await AfterSilence(record, to, stamp, who, e.Message).ConfigureAwait(false);
