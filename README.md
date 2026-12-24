@@ -188,6 +188,25 @@ on this computer are listed, newest first.
 If you change the number while printing a card again, it becomes a new
 ID, and the app says so above the form.
 
+### Correcting or removing an issued ID
+
+A misspelt name, the wrong job, the wrong number? Click **Issued IDs** on
+the left and click the card.
+
+- **Edit** opens its details: the name, the job, employee or intern, and
+  the number. Change what is wrong and press **Save changes**. The app
+  checks them as it does on a new card.
+- **The card already printed does not change.** After saving, press
+  **Print again** to make a new one, and take the old card back.
+- **Remove** deletes an ID issued by mistake. The app asks first: the
+  number is then free for somebody else, and it cannot be undone. Take the
+  card back before you remove it.
+
+An ID in the shared register is changed there, for every computer, so you
+need to be signed in and online. If somebody changed it while you had it
+open, nothing of theirs is lost: the app shows what it says now, and you
+make your change again.
+
 ---
 
 ## Making many cards at once
@@ -301,6 +320,10 @@ make one in Keystone.
 computer issued that number a moment before yours did. Take the card
 back, make it again with a number that is free, then click **These cards
 are dealt with** under **Issued IDs**.
+
+**It says the register does not take changes to issued IDs yet.** Nothing
+was changed. Either the company's register has not been set to allow it, or
+your account may not do it. Ask the CEO, or whoever looks after Keystone.
 
 **The cut-out has bits of background in it, or cuts into the person.**
 The background remover works best when the person stands in front of a
