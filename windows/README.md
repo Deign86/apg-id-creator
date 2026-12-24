@@ -36,6 +36,10 @@ windows/
     Qr.cs, QrTables.cs   the QR code
     Register.cs          issued IDs: this computer's list, the shared register
                          (Firestore and Firebase Auth over REST), signing in
+    RegisterEdit.cs      changing or removing an issued ID, here and in the
+                         shared register
+    Correction.cs        the boxes an issued ID is corrected in, and what
+                         they say
     Batch.cs             many cards from a CSV
     Store.cs             small named values kept between runs; job titles
   IdMaker.Vision/      background removal (the only outside dependency)
@@ -409,8 +413,8 @@ In the code:
 
 - **`Register.cs` talks to it over REST** with `HttpClient`: Firebase
   Auth to sign in and to renew the hour-long pass, Firestore to read the
-  list and create documents. No Firebase package: the app reads one list
-  and creates documents, and needs neither live updates nor the SDK's
+  list, create documents, and correct or remove one when an operator asks.
+  No Firebase package: the app needs neither live updates nor the SDK's
   offline cache.
 - **Core does not know Windows.** It asks an `ISecretKeeper` to wrap the
   sign-in; the app's `WindowsKeeper` does it with DPAPI. Without a keeper

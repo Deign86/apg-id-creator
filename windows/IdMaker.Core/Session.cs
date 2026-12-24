@@ -296,12 +296,13 @@ public sealed partial class Session
         return null;
     }
 
-    private static string DuplicateMessage((RegisterEntry Entry, DuplicateSource Source) d)
+    private string DuplicateMessage((RegisterEntry Entry, DuplicateSource Source) d)
     {
         var e = d.Entry;
         if (d.Source == DuplicateSource.Queue) return $"{e.Id} is already waiting in this print, for {e.Name}. Use a different number.";
         var where = d.Source == DuplicateSource.Shared ? "in the shared register" : "on this computer";
-        return $"{e.Id} was already issued to {e.Name} on {e.IssuedOn} ({where}). Check the number with HR, or tick “Replacement card” below.";
+        return $"{e.Id} was already issued to {e.Name} on {e.IssuedOn} ({where}). "
+            + (_correcting is null ? "Check the number with HR, or tick “Replacement card” below." : "Use a different number.");
     }
 
     /// <summary>
@@ -315,6 +316,13 @@ public sealed partial class Session
         DupLocal = _register.Find(Year, seq);
         SharedEntry = null;
         var token = ++_dupToken;
+        // the number of the issued ID being corrected is its own: it is not a duplicate of itself
+        if (_correcting is not null && seq is { } own && Naming.EmployeeId(Year, own) == _correcting)
+        {
+            DupLocal = null;
+            DupShared = SharedAnswer.Free;
+            return;
+        }
         if (!_register.Shared || seq is null) { DupShared = SharedAnswer.Free; return; }
 
         var (known, entry) = _register.FindSharedNow(Year, seq);
@@ -954,9 +962,8 @@ public sealed partial class Session
         var waiting = new List<RegisterEntry>();
         var refused = new List<RefusedCard>();
         if (!_register.Shared) return new SharedReport(waiting, refused);
-        foreach (var e in issued)
+        foreach (var (e, write) in issued.Zip(await _register.RecordShared(issued).ConfigureAwait(false)))
         {
-            var write = await _register.RecordShared(e).ConfigureAwait(false);
             if (write.Outcome == SharedOutcome.Waiting) waiting.Add(e);
             if (write is { Outcome: SharedOutcome.Refused, Holder: { } holder }) refused.Add(new RefusedCard(e, holder));
         }
