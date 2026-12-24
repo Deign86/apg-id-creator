@@ -170,8 +170,59 @@
                                     </Border>
                                     <TextBlock x:Name="IssuedPreviewNote" Style="{StaticResource Text.Note}" Margin="0,8,0,0" />
                                     <Button x:Name="BtnReprintShown" Style="{StaticResource Button.Strong}" Click="BtnReprintShown_Click" HorizontalAlignment="Left" Margin="0,10,0,0" />
+                                    <!-- the record, not the printed card: Print again makes a new card with what it says now -->
+                                    <WrapPanel x:Name="IssuedChangeActions" Margin="0,8,0,0">
+                                        <Button x:Name="BtnEditShown" Style="{StaticResource Button.Ghost}" Click="BtnEditShown_Click" Margin="0,0,8,0" />
+                                        <Button x:Name="BtnRemoveShown" Style="{StaticResource Button.Ghost}" Click="BtnRemoveShown_Click" />
+                                    </WrapPanel>
                                     <TextBlock x:Name="IssuedPreviewMsg" Style="{StaticResource Text.Note}" Margin="0,6,0,0" Visibility="Collapsed" />
+                                    <!-- the boxes the issued ID is corrected in: what each says and refuses is Core's (Correction.cs) -->
+                                    <StackPanel x:Name="CorrectionPanel" Margin="0,16,0,0" Visibility="Collapsed">
+                                        <TextBlock x:Name="CorrectionHead" Style="{StaticResource Text.Title}" Margin="0,0,0,8" />
+                                        <TextBlock x:Name="CorrectionNote" Style="{StaticResource Text.Note}" Margin="0,0,0,12" Visibility="Collapsed" />
+                                        <StackPanel x:Name="CorrectionBoxes">
+                                            <TextBlock x:Name="LblEditLast" Text="Last name" Style="{StaticResource Text.Label}" />
+                                            <TextBox x:Name="TxtEditLast" Style="{StaticResource Input}" MaxLength="40" Tag="Last" TextChanged="Correction_TextChanged" LostFocus="Correction_LostFocus" AutomationProperties.LabeledBy="{Binding ElementName=LblEditLast}" />
+                                            <TextBlock x:Name="MsgEditLast" Style="{StaticResource Text.Error}" Margin="0,4,0,8" MinHeight="4" />
+                                            <TextBlock x:Name="LblEditFirst" Text="First name" Style="{StaticResource Text.Label}" />
+                                            <TextBox x:Name="TxtEditFirst" Style="{StaticResource Input}" MaxLength="40" Tag="First" TextChanged="Correction_TextChanged" LostFocus="Correction_LostFocus" AutomationProperties.LabeledBy="{Binding ElementName=LblEditFirst}" />
+                                            <TextBlock x:Name="MsgEditFirst" Style="{StaticResource Text.Error}" Margin="0,4,0,8" MinHeight="4" />
+                                            <TextBlock x:Name="LblEditMiddle" Text="Middle name" Style="{StaticResource Text.Label}" />
+                                            <TextBox x:Name="TxtEditMiddle" Style="{StaticResource Input}" MaxLength="40" Tag="Middle" TextChanged="Correction_TextChanged" LostFocus="Correction_LostFocus" AutomationProperties.LabeledBy="{Binding ElementName=LblEditMiddle}" />
+                                            <TextBlock x:Name="MsgEditMiddle" Style="{StaticResource Text.Error}" Margin="0,4,0,8" MinHeight="4" />
+                                            <TextBlock x:Name="LblEditSuffix" Text="Suffix (Jr., III)" Style="{StaticResource Text.Label}" />
+                                            <TextBox x:Name="TxtEditSuffix" Style="{StaticResource Input}" MaxLength="10" Tag="Suffix" TextChanged="Correction_TextChanged" LostFocus="Correction_LostFocus" AutomationProperties.LabeledBy="{Binding ElementName=LblEditSuffix}" />
+                                            <TextBlock x:Name="MsgEditSuffix" Style="{StaticResource Text.Error}" Margin="0,4,0,8" MinHeight="4" />
+                                            <TextBlock x:Name="LblEditKind" Text="This ID is for" Style="{StaticResource Text.Label}" />
+                                            <ComboBox x:Name="CmbEditKind" Style="{StaticResource Select}" Width="200" HorizontalAlignment="Left" SelectionChanged="CmbEditKind_Changed" AutomationProperties.LabeledBy="{Binding ElementName=LblEditKind}">
+                                                <ComboBoxItem Content="An employee" Tag="employee" />
+                                                <ComboBoxItem Content="An intern" Tag="intern" />
+                                            </ComboBox>
+                                            <TextBlock x:Name="MsgEditKind" Style="{StaticResource Text.Error}" Margin="0,4,0,8" MinHeight="4" />
+                                            <TextBlock x:Name="LblEditTitle" Text="Job position" Style="{StaticResource Text.Label}" />
+                                            <TextBox x:Name="TxtEditTitle" Style="{StaticResource Input}" MaxLength="60" Tag="Title" TextChanged="Correction_TextChanged" LostFocus="Correction_LostFocus" AutomationProperties.LabeledBy="{Binding ElementName=LblEditTitle}" />
+                                            <TextBlock x:Name="MsgEditTitle" Style="{StaticResource Text.Error}" Margin="0,4,0,8" MinHeight="4" />
+                                            <TextBlock x:Name="LblEditTitle2" Text="Second position (if any)" Style="{StaticResource Text.Label}" />
+                                            <TextBox x:Name="TxtEditTitle2" Style="{StaticResource Input}" MaxLength="60" Tag="Title2" TextChanged="Correction_TextChanged" LostFocus="Correction_LostFocus" AutomationProperties.LabeledBy="{Binding ElementName=LblEditTitle2}" />
+                                            <TextBlock x:Name="MsgEditTitle2" Style="{StaticResource Text.Error}" Margin="0,4,0,8" MinHeight="4" />
+                                            <TextBlock x:Name="LblEditNumber" Text="Employee number" Style="{StaticResource Text.Label}" />
+                                            <StackPanel Orientation="Horizontal">
+                                                <TextBlock x:Name="EditSeqPrefix" FontSize="16" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,8,0" />
+                                                <ComboBox x:Name="CmbEditYear" Style="{StaticResource Select}" Width="96" SelectionChanged="CmbEditYear_Changed" AutomationProperties.Name="Year of the employee number" />
+                                                <TextBlock Text="-" FontSize="16" FontWeight="SemiBold" VerticalAlignment="Center" Margin="8,0" />
+                                                <TextBox x:Name="TxtEditSeq" Style="{StaticResource Input}" Width="90" MaxLength="4" Tag="Seq" TextChanged="Correction_TextChanged" LostFocus="Correction_LostFocus" AutomationProperties.LabeledBy="{Binding ElementName=LblEditNumber}" />
+                                            </StackPanel>
+                                            <TextBlock x:Name="MsgEditSeq" Style="{StaticResource Text.Error}" Margin="0,4,0,8" MinHeight="4" />
+                                            <TextBlock x:Name="MsgEditFit" Style="{StaticResource Text.Error}" Margin="0,0,0,8" Visibility="Collapsed" />
+                                        </StackPanel>
+                                        <WrapPanel>
+                                            <Button x:Name="BtnCorrectionSave" Style="{StaticResource Button.Strong}" Click="BtnCorrectionSave_Click" Margin="0,0,8,0" />
+                                            <Button x:Name="BtnCorrectionCancel" Style="{StaticResource Button.Ghost}" Click="BtnCorrectionCancel_Click" />
+                                        </WrapPanel>
+                                    </StackPanel>
                                 </StackPanel>
+                                <!-- what became of an edit or a removal: outside the card's panel, as a removed card has none -->
+                                <TextBlock x:Name="IssuedSays" Style="{StaticResource Text.Note}" Margin="0,12,0,0" AutomationProperties.LiveSetting="Assertive" Visibility="Collapsed" />
                                 <WrapPanel Margin="0,12,0,0">
                                     <Button x:Name="BtnRegisterCsv" Style="{StaticResource Button.Ghost}" Content="Save the list as CSV" Click="BtnRegisterCsv_Click" Margin="0,0,8,8" />
                                     <Button x:Name="BtnRegisterImport" Style="{StaticResource Button.Ghost}" Content="Bring in a saved list" Click="BtnRegisterImport_Click" Margin="0,0,8,8" />

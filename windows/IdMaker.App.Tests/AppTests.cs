@@ -684,6 +684,98 @@ public class WindowTests
         Assert.True(File.Exists(pdf));
     }
 
+    /// <summary>A computer signed in to the pretend register, with one ID issued on it that is in the register too, its card showing.</summary>
+    private static async Task<(MainWindow Window, FakeFirebase Firebase, RegisterEntry Card)> WithOneInTheRegister()
+    {
+        var folder = Files.TempFolder();
+        var firebase = new FakeFirebase();
+        var keeper = new FakeKeeper();
+        var ana = IssuedBefore(folder, 124, "Reyes", "Anna", "HR Associate");
+        var before = new Register(new FileStore(folder), firebase.Http, keeper) { Project = FakeFirebase.Project };
+        Assert.True((await before.SignIn(FakeFirebase.Email, FakeFirebase.Password)).Ok);
+        Assert.Equal(SharedOutcome.Sent, (await before.RecordShared(ana)).Outcome);
+        var window = Ui.Run(() => OpenShared(folder, firebase, keeper));
+        Ui.Settle();
+        Ui.Run(() =>
+        {
+            Click(window.RailRegister);
+            Click(Assert.Single(window.IssuedRows).Row);
+        });
+        return (window, firebase, ana);
+    }
+
+    [Fact]
+    public async Task An_issued_id_is_corrected_and_given_another_number_in_the_shared_register()
+    {
+        var (window, firebase, ana) = await WithOneInTheRegister();
+        Ui.Run(() =>
+        {
+            Assert.Equal(Visibility.Collapsed, window.CorrectionPanel.Visibility);
+            Click(window.BtnEditShown);
+        });
+        await Until(() => window.CorrectionPanel.Visibility == Visibility.Visible && window.CorrectionBoxes.IsEnabled, "the boxes to open");
+        Ui.Run(() =>
+        {
+            Assert.Equal("Reyes", window.TxtEditLast.Text);
+            Assert.Equal("Anna", window.TxtEditFirst.Text);
+            Assert.Equal("HR Associate", window.TxtEditTitle.Text);
+            Assert.Equal("124", window.TxtEditSeq.Text);
+            Assert.False(window.BtnReprintShown.IsEnabled);
+            Shoot(window, "issued-edit");
+
+            // what the form would refuse is refused here, beside the box
+            window.TxtEditFirst.Text = "";
+            Click(window.BtnCorrectionSave);
+            Assert.Equal(Session.Required, window.MsgEditFirst.Text);
+            Assert.Equal(Visibility.Visible, window.CorrectionPanel.Visibility);
+
+            window.TxtEditFirst.Text = "Ana";
+            window.TxtEditSeq.Text = "130";
+        });
+        // the register may still be being read for the first time: until it has been, the number is not known to be free
+        await Until(() => window.MsgEditSeq.Text.Length == 0, "the new number to be checked");
+        Ui.Run(() => Click(window.BtnCorrectionSave));
+        await Until(() => window.CorrectionPanel.Visibility == Visibility.Collapsed, "the changes to be saved");
+        var number = Naming.EmployeeId(ana.Year, 130);
+        Ui.Run(() =>
+        {
+            Assert.Equal($"{number} · Ana Reyes", window.IssuedPreviewHead.Text);
+            Assert.Contains("press Print again", window.IssuedSays.Text);
+            Assert.True(window.BtnReprintShown.IsEnabled);
+            Shoot(window, "issued-edited");
+            window.Close();
+        });
+        Assert.Equal(number, Assert.Single(firebase.Docs).Key);
+        Assert.Equal("Ana Reyes", firebase.Get(number)!.Name);
+    }
+
+    [Fact]
+    public async Task An_issued_id_is_removed_once_the_operator_has_said_yes()
+    {
+        var (window, firebase, ana) = await WithOneInTheRegister();
+        Ui.Run(() =>
+        {
+            var asked = "";
+            window.Confirm = (question, _) => { asked = question; return false; };
+            Click(window.BtnRemoveShown);
+            Assert.Contains($"Remove {ana.Id}, Anna Reyes", asked);
+            Assert.Contains("free", asked);
+            // no: it stays
+            Assert.Single(window.IssuedRows);
+            Assert.Single(firebase.Docs);
+            window.Confirm = (_, _) => true;
+            Click(window.BtnRemoveShown);
+        });
+        await Until(() => window.IssuedRows.Count == 0, "the ID to be removed");
+        Ui.Run(() =>
+        {
+            Assert.Equal(Visibility.Collapsed, window.IssuedPreviewPanel.Visibility);
+            Assert.Equal($"Removed. {ana.Id} is free again.", window.IssuedSays.Text);
+            window.Close();
+        });
+        Assert.Empty(firebase.Docs);
+    }
+
     [Fact]
     public async Task Ticked_issued_ids_are_printed_again_one_after_another_onto_one_sheet()
     {

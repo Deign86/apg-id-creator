@@ -508,6 +508,7 @@ public partial class MainWindow
         SetText(RefusedNote, v.RefusedNote);
         SetText(RegisterNote, v.Note);
         RenderIssuedPreview(v);
+        RenderCorrection(v);
         // Core says how many show and what the button under them says (Screen.IssuedFold)
         var (shown, toggle) = Screen.IssuedFold(v.Rows.Count, _registerOpen);
         var key = v.Key + "|" + shown;
@@ -602,7 +603,137 @@ public partial class MainWindow
         BtnReprintShown.IsEnabled = p.ReprintEnabled;
         SetText(IssuedPreviewMsg, p.ReprintNote);
         Show(IssuedPreviewMsg, p.ReprintNote.Length > 0);
+        Show(IssuedChangeActions, p.ChangeShown);
+        BtnEditShown.Content = p.EditTitle;
+        BtnRemoveShown.Content = p.RemoveTitle;
+        BtnEditShown.IsEnabled = BtnRemoveShown.IsEnabled = p.ChangeEnabled;
     }
+
+    /* ---- correcting an issued ID, removing one --------------------- */
+
+    /// <summary>The boxes an issued ID is corrected in, and what became of the last edit or removal.</summary>
+    private void RenderCorrection(RegisterView v)
+    {
+        IssuedSays.Style = Theme.Style(TextStyle(v.IssuedSaysTone));
+        SetText(IssuedSays, v.IssuedSays);
+        Show(IssuedSays, v.IssuedSays.Length > 0);
+        Show(CorrectionPanel, v.Correction is not null);
+        if (v.Correction is not { } c) return;
+        SetText(CorrectionHead, c.Head);
+        SetText(CorrectionNote, c.Note);
+        Show(CorrectionNote, c.Note.Length > 0);
+        SyncText(TxtEditLast, c.Last);
+        SyncText(TxtEditFirst, c.First);
+        SyncText(TxtEditMiddle, c.Middle);
+        SyncText(TxtEditSuffix, c.Suffix);
+        SyncText(TxtEditTitle, c.Title);
+        SyncText(TxtEditTitle2, c.Title2);
+        SyncText(TxtEditSeq, c.Seq);
+        FieldMessage(MsgEditLast, TxtEditLast, c.LastError);
+        FieldMessage(MsgEditFirst, TxtEditFirst, c.FirstError);
+        FieldMessage(MsgEditMiddle, TxtEditMiddle, c.MiddleError);
+        FieldMessage(MsgEditSuffix, TxtEditSuffix, c.SuffixError);
+        FieldMessage(MsgEditKind, CmbEditKind, c.KindError);
+        FieldMessage(MsgEditTitle, TxtEditTitle, c.TitleError);
+        FieldMessage(MsgEditTitle2, TxtEditTitle2, c.Title2Error);
+        CmbEditKind.SelectedItem = CmbEditKind.Items.OfType<ComboBoxItem>().FirstOrDefault(i => Equals(i.Tag, c.Kind));
+        SetText(EditSeqPrefix, $"{CardConfig.EmployeePrefix} -");
+        if (!c.Years.SequenceEqual(CmbEditYear.Items.OfType<int>()))
+        {
+            CmbEditYear.Items.Clear();
+            foreach (var y in c.Years) CmbEditYear.Items.Add(y);
+        }
+        if (!Equals(CmbEditYear.SelectedItem, c.Year)) CmbEditYear.SelectedItem = c.Year;
+        MsgEditSeq.Style = Theme.Style(c.NumberLineIsError ? "Text.Error" : "Text.Note");
+        FieldMessage(MsgEditSeq, TxtEditSeq, c.NumberLineIsError ? c.NumberLine : "");
+        if (!c.NumberLineIsError) SetText(MsgEditSeq, c.NumberLine);
+        SetText(MsgEditFit, c.FitError);
+        Show(MsgEditFit, c.FitError.Length > 0);
+        CorrectionBoxes.IsEnabled = c.Enabled;
+        BtnCorrectionSave.Content = c.SaveTitle;
+        BtnCorrectionSave.IsEnabled = c.Enabled;
+        BtnCorrectionCancel.Content = c.CancelTitle;
+        BtnCorrectionCancel.IsEnabled = c.Enabled;
+    }
+
+    private void Correction_TextChanged(object sender, TextChangedEventArgs e)
+    {
+        if (_syncing) return;
+        // SAFETY: wired only to TextBox elements in the markup.
+        _session.SetCorrection(PartOf(sender), ((TextBox)sender).Text);
+        Render();
+    }
+
+    private void Correction_LostFocus(object sender, RoutedEventArgs e)
+    {
+        // the boxes going away take the focus from the one that has it: there is nothing left to tidy then
+        if (_syncing) return;
+        if (PartOf(sender) is var part && part is Field.Last or Field.First or Field.Middle or Field.Suffix) _session.LeaveCorrection(part);
+        Render();
+    }
+
+    private void CmbEditKind_Changed(object sender, SelectionChangedEventArgs e)
+    {
+        if (_syncing || CmbEditKind.SelectedItem is not ComboBoxItem { Tag: string kind }) return;
+        _session.SetCorrection(Field.Kind, kind);
+        Render();
+    }
+
+    private void CmbEditYear_Changed(object sender, SelectionChangedEventArgs e)
+    {
+        if (_syncing || CmbEditYear.SelectedItem is not int year) return;
+        _session.SetCorrectionYear(year);
+        Render();
+    }
+
+    private async void BtnEditShown_Click(object sender, RoutedEventArgs e)
+    {
+        await _session.EditIssued();
+        Render();
+        // the boxes open under the card, which may be below the panel's edge; when they did not, why not is there
+        FocusLater(CorrectionPanel.Visibility == Visibility.Visible ? TxtEditLast : BtnEditShown);
+    }
+
+    private async void BtnCorrectionSave_Click(object sender, RoutedEventArgs e)
+    {
+        var stop = await _session.SaveCorrection();
+        Render();
+        FocusLater(CorrectionPanel.Visibility != Visibility.Visible ? BtnReprintShown : stop switch
+        {
+            Field.Last => TxtEditLast,
+            Field.First or Field.NameFit => TxtEditFirst,
+            Field.Middle => TxtEditMiddle,
+            Field.Suffix => TxtEditSuffix,
+            Field.Kind => CmbEditKind,
+            Field.Title or Field.TitleFit => TxtEditTitle,
+            Field.Title2 => TxtEditTitle2,
+            Field.Seq => TxtEditSeq,
+            _ => BtnCorrectionSave,
+        });
+    }
+
+    private void BtnCorrectionCancel_Click(object sender, RoutedEventArgs e)
+    {
+        _session.CancelCorrection();
+        Render();
+        FocusLater(BtnEditShown);
+    }
+
+    private async void BtnRemoveShown_Click(object sender, RoutedEventArgs e)
+    {
+        var asks = _session.RemoveIssuedAsks();
+        if (asks.Length == 0 || !Confirm(asks, "Remove")) return;
+        await _session.RemoveIssued();
+        Render();
+        FocusLater(IssuedPreviewPanel.Visibility == Visibility.Visible ? BtnRemoveShown : RailRegister);
+    }
+
+    // once what was just shown has been laid out: the cursor goes there, and what became of the change is brought into view
+    private void FocusLater(Control control) => Dispatcher.BeginInvoke(() =>
+    {
+        control.Focus();
+        if (IssuedSays.Visibility == Visibility.Visible) IssuedSays.BringIntoView();
+    }, DispatcherPriority.Loaded);
 
     private void BtnRegisterCsv_Click(object sender, RoutedEventArgs e)
     {
