@@ -55,6 +55,8 @@ internal static class WindowTest
                 await A_card_can_be_made_from_start_to_saved_pdf(repo);
                 await An_issued_id_shows_its_card_and_is_printed_again_with_a_new_photo_and_signature(repo);
                 await Ticked_issued_ids_are_printed_again_one_after_another_onto_one_sheet(repo);
+                await An_issued_id_is_corrected_and_given_another_number_in_the_shared_register();
+                await An_issued_id_is_removed_once_the_operator_has_said_yes();
                 await Signing_in_under_issued_ids_connects_this_computer_to_the_shared_register();
                 await A_card_the_register_refused_is_put_in_front_of_the_operator_until_it_is_dealt_with();
                 await The_background_remover_runs_on_this_mac();
@@ -313,6 +315,66 @@ internal static class WindowTest
         var r = window.Register;
         Check("saved, both are issued as replacements, and the one not ticked is as it was",
             r.Find(ana.Year, ana.Seq) is { Replacement: true } && r.Find(ben.Year, ben.Seq) is { Replacement: true } && r.Find(cara.Year, cara.Seq) is { Replacement: false });
+        window.Window.Close();
+    }
+
+    /// <summary>A Mac signed in to the pretend register, with one ID issued on it that is in the register too.</summary>
+    private static async Task<(MainWindow Window, FakeFirebase Firebase, RegisterEntry Card)> WithOneInTheRegister()
+    {
+        var folder = TempFolder();
+        var firebase = new FakeFirebase();
+        var keeper = new FakeKeeper();
+        var ana = IssuedBefore(folder, 124, "Reyes", "Anna", "HR Associate");
+        var before = new Register(new FileStore(folder), firebase.Http, keeper) { Project = FakeFirebase.Project };
+        Check("signed in beforehand", (await before.SignIn(FakeFirebase.Email, FakeFirebase.Password)).Ok);
+        Check("and the card is in the register", (await before.RecordShared(ana)).Outcome == SharedOutcome.Sent);
+        var window = Open(folder, new Register(new FileStore(folder), firebase.Http, keeper) { Project = FakeFirebase.Project });
+        Press(window.RegisterRailButton);
+        Press(window.IssuedRows[0].Show);
+        return (window, firebase, ana);
+    }
+
+    private static async Task An_issued_id_is_corrected_and_given_another_number_in_the_shared_register()
+    {
+        Console.WriteLine("An issued ID is corrected and given another number in the shared register");
+        var (window, firebase, ana) = await WithOneInTheRegister();
+
+        Press(window.EditShownButton);
+        Check("Edit opens its boxes, filled in", await Until(() => window.CorrectionShown) && window.EditFirstBox.StringValue == "Anna" && window.EditSeqBox.StringValue == "124");
+        Shoot(window, "issued-edit");
+        window.EditFirstBox.StringValue = "";
+        window.OnCorrectionChanged(window.EditFirstBox, Field.First);
+        Press(window.CorrectionSaveButton);
+        Check("an empty name is not saved", window.CorrectionShown && firebase.Get(ana.Id)?.Name == "Anna Reyes");
+        window.EditFirstBox.StringValue = "Ana";
+        window.OnCorrectionChanged(window.EditFirstBox, Field.First);
+        window.EditSeqBox.StringValue = "130";
+        window.OnCorrectionChanged(window.EditSeqBox, Field.Seq);
+        // the register may still be being read for the first time: until it has been, the number is not known to be free
+        Check("the new number is checked and is free", await Until(() => window.EditSeqLine.Length == 0));
+        Press(window.CorrectionSaveButton);
+        Check("saved, the boxes go away", await Until(() => !window.CorrectionShown));
+        var number = Naming.EmployeeId(ana.Year, 130);
+        Check("the register has it under the new number only, with the name put right", firebase.Docs.Count == 1 && firebase.Get(number)?.Name == "Ana Reyes");
+        Check($"its card shows what it says now (“{window.IssuedPreviewLine}”)", window.IssuedPreviewShown && window.IssuedPreviewLine == $"{number} · Ana Reyes");
+        Check($"and it says to print the card again (“{window.IssuedSaysLine}”)", window.IssuedSaysLine.Contains("press Print again"));
+        Shoot(window, "issued-edited");
+        window.Window.Close();
+    }
+
+    private static async Task An_issued_id_is_removed_once_the_operator_has_said_yes()
+    {
+        Console.WriteLine("An issued ID is removed once the operator has said yes");
+        var (window, firebase, ana) = await WithOneInTheRegister();
+        var asked = "";
+        window.Confirm = (question, _) => { asked = question; return false; };
+        Press(window.RemoveShownButton);
+        Check($"it asks first (“{asked}”)", asked.Contains($"Remove {ana.Id}, Anna Reyes") && asked.Contains("free"));
+        Check("and a no leaves it", firebase.Docs.Count == 1 && window.Register.All().Count == 1);
+        window.Confirm = (_, _) => true;
+        Press(window.RemoveShownButton);
+        Check("a yes takes it out of the register", await Until(() => firebase.Docs.Count == 0 && window.IssuedRows.Count == 0));
+        Check($"and says the number is free (“{window.IssuedSaysLine}”)", window.IssuedSaysLine == $"Removed. {ana.Id} is free again.");
         window.Window.Close();
     }
 
