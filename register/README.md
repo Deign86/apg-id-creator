@@ -99,6 +99,12 @@ that cannot be wrong.
 An issued ID used to be final. **Issued IDs** now has **Edit** and
 **Remove** on the card shown.
 
+It lists every ID in the shared register once somebody is signed in, not
+only this computer's, and reads the register again each time it is opened.
+So an ID issued on another computer, or brought in with `migrate.mjs`, is
+found, corrected and printed again here too. Correcting one does not copy
+it to this computer's own list, the one **Save the list as CSV** writes out.
+
 - **Edit** changes the record, not the card in somebody's hand: **Print
   again** makes a new card with what the record now says. What is typed is
   held to the same rules as a new card.

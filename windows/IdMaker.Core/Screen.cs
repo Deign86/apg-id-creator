@@ -138,12 +138,13 @@ public sealed record ToolsView(string? Open, bool DesignOffered, string DrawerTi
 /// <param name="ShowTitle">The words on a button of its own that shows the card, where the row itself is not one (the Mac's).</param>
 public sealed record IssuedRow(string Head, string When, string Detail, string Id, bool Shown, bool Ticked, string Says, string TickSays, string ShowTitle);
 
+/// <param name="SearchShown">The search box is offered: there is an issued ID to find.</param>
 /// <param name="Preview">The card of the row pressed, or null.</param>
 /// <param name="ReprintTicked">The button that prints the ticked ones again; "" while none is ticked.</param>
 /// <param name="Correction">The boxes an issued ID is corrected in, or null while none is.</param>
 /// <param name="IssuedSays">What became of the last Edit, Save changes or Remove, or "". It stays when the card shown has gone.</param>
 public sealed record RegisterView(
-    bool ExportEnabled, string Note, string Key, IReadOnlyList<IssuedRow> Rows, string More,
+    bool ExportEnabled, string Note, bool SearchShown, string Search, string Key, IReadOnlyList<IssuedRow> Rows, string More,
     string Account, bool SignInShown, bool SignedInShown, bool RefusedShown, string RefusedNote,
     IssuedPreview? Preview, string ReprintTicked, CorrectionView? Correction, string IssuedSays, Tone IssuedSaysTone);
 
@@ -455,7 +456,7 @@ public sealed partial record Screen(
         // the design can only be changed before an ID is started
         var designOk = s.DesignAllowed;
         var open = !designOk && input.Tool == ToolKey.Design ? null : input.Tool;
-        var issued = s.Register.All().Count;
+        var issued = s.Register.Issued().Count;
         var counted = issued > 0 ? $"Issued IDs ({issued})" : "Issued IDs";
         return new ToolsView(
             Open: open,
@@ -468,26 +469,31 @@ public sealed partial record Screen(
     private static RegisterView RegisterTool(Session s, HostPlatform platform)
     {
         var register = s.Register;
-        var all = register.All();
+        var all = register.Issued();
+        var found = all.Where(s.IssuedFound).ToList();
         var listed = IssuedListed(platform);
         var shared = register.Shared;
         var signedIn = register.SignedIn;
         var waiting = register.WaitingForShared;
         var refused = register.Refused;
         return new RegisterView(
-            ExportEnabled: all.Count > 0,
+            ExportEnabled: register.All().Count > 0,
             // short; why the list matters is behind the panel's information mark
-            Note: all.Count > 0 ? "Latest cards issued on this computer." : "No cards issued yet.",
+            Note: all.Count == 0 ? "No cards issued yet."
+                : found.Count == 0 ? "No issued ID matches that. Try a last name or a number."
+                : register.IndexLoaded ? "Cards issued on every computer, latest first."
+                : "Latest cards issued on this computer.",
+            SearchShown: all.Count > 0, Search: s.IssuedSearch,
             // which IDs are listed: the windows build the rows again only when it changes, and
             // set a row's tick and whether its card is showing in place, so the focus stays on it
-            Key: string.Join("|", all.Take(listed).Select(e => e.Id + e.IssuedAt + e.Name + e.Title)) + all.Count,
-            Rows: all.Take(listed).Select(e => new IssuedRow(
+            Key: string.Join("|", found.Take(listed).Select(e => e.Id + e.IssuedAt + e.Name + e.Title)) + found.Count,
+            Rows: found.Take(listed).Select(e => new IssuedRow(
                 e.Id + (e.Replacement ? " (replacement)" : ""), e.IssuedOn, $"{e.Name} · {e.Title}",
                 e.Id, e.Id == s.IssuedShown, s.IssuedTicked.Contains(e.Id),
                 Says: $"{e.Id}, {e.Name}, issued {e.IssuedOn}. " + (e.Id == s.IssuedShown ? "Its card is showing." : "Show its card."),
                 TickSays: $"Print {e.Name} again with the others ticked",
                 ShowTitle: e.Id == s.IssuedShown ? "Hide card" : "Show card")).ToList(),
-            More: all.Count > listed ? $"… and {all.Count - listed} more in the saved list." : "",
+            More: found.Count > listed ? $"… and {found.Count - listed} more. Search by name or number to find them." : "",
             // who is signed in to the shared register on this computer
             Account: !shared ? "This copy of the app keeps its own list only."
                 : signedIn ? $"Signed in as {register.SignedInAs}."

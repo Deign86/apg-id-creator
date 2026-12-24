@@ -283,7 +283,7 @@ public sealed partial class Register
     private string? _idToken;                               // the short-lived pass Firebase gives for a sign-in
     private DateTimeOffset _idTokenUntil;
     private Task<string?>? _refreshing;                     // the renewal in flight, so ten callers make one request
-    private int _corrections;                               // goes up when an issued ID is changed or removed here, so a read from before it is not kept
+    private int _corrections;                               // goes up when an issued ID is changed, removed or added here, so a read from before it is not kept
 
     /// <summary>The project the app ships with. Null is no shared register; tests point it somewhere that does not exist.</summary>
     public RegisterProject? Project { get; init; } = CardConfig.Register;
@@ -316,6 +316,40 @@ public sealed partial class Register
     /// <summary>Newest first.</summary>
     public IReadOnlyList<RegisterEntry> All() =>
         ReadLocal().OrderByDescending(e => e.IssuedAt, StringComparer.Ordinal).ToList();
+
+    /// <summary>
+    /// Every issued ID known here, newest first: this computer's own, and
+    /// those only the shared register has, once it has been read. A number
+    /// in both is listed as this computer has it.
+    /// </summary>
+    public IReadOnlyList<RegisterEntry> Issued()
+    {
+        lock (_gate)
+        {
+            var here = ReadLocal();
+            var ids = here.Select(e => e.Id).ToHashSet(StringComparer.Ordinal);
+            return here.Concat((_index?.Values ?? Enumerable.Empty<RegisterEntry>()).Where(e => !ids.Contains(e.Id)))
+                .OrderByDescending(e => e.IssuedAt, StringComparer.Ordinal).ThenByDescending(e => e.Id, StringComparer.Ordinal).ToList();
+        }
+    }
+
+    /// <summary>
+    /// This computer's cards take the words the register now has for them, so
+    /// one corrected on another computer is not listed, or printed again, as
+    /// it was. Only the very card the register holds: a replacement printed
+    /// since, and a card still waiting to be sent, keep their own words.
+    /// </summary>
+    private void TakeCorrections(Dictionary<string, RegisterEntry> index)
+    {
+        var waiting = ReadOutbox().Select(e => e.Id).ToHashSet(StringComparer.Ordinal);
+        var list = ReadLocal();
+        var after = list.Select(e =>
+            !waiting.Contains(e.Id) && index.TryGetValue(e.Id, out var there) && there.IssuedAt == e.IssuedAt && there.Replacement == e.Replacement
+                // a card issued before the register kept the kind has it only here
+                ? there with { Kind = there.Kind.Length > 0 ? there.Kind : e.Kind }
+                : e).ToList();
+        if (!after.SequenceEqual(list)) _store.Write(Key, after);
+    }
 
     /// <summary>The local entry for this number, or null.</summary>
     public RegisterEntry? Find(int year, int? seq)
@@ -807,6 +841,7 @@ public sealed partial class Register
                 if (corrections == _corrections)
                 {
                     _index = index;
+                    TakeCorrections(index);
                     LastProblem = "";
                     return true;
                 }
@@ -842,7 +877,13 @@ public sealed partial class Register
     /// <summary>Keep the index true after issuing a card, without re-reading the register.</summary>
     public void NoteShared(RegisterEntry entry)
     {
-        lock (_gate) { if (_index is not null && entry.Id.Length > 0) _index[entry.Id] = entry; }
+        lock (_gate)
+        {
+            if (_index is null || entry.Id.Length == 0) return;
+            _index[entry.Id] = entry;
+            // a read that began before this may lack it, and would take it off the list
+            if (_loading is not null) _corrections++;
+        }
     }
 
     /* ---- cards the shared register has not been told about yet ------

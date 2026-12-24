@@ -208,8 +208,9 @@ with everyone already added still there.
 
 ### Printing an issued ID again
 
-Lost or damaged card? Click **Issued IDs** on the left. The cards issued
-on this computer are listed, newest first.
+Lost or damaged card? Click **Issued IDs** on the left. Once you are signed
+in, the IDs issued on every computer are listed, newest first. To find an
+older one, type part of the name or the number in the search box.
 
 - **Click a card** to see it. The name, job, number and QR code come from
   the register. The photo and signature spaces are empty, because the app

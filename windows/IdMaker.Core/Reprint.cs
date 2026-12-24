@@ -45,6 +45,31 @@ public sealed partial class Session
     /// <summary>The issued IDs ticked in Issued IDs, to be printed again together.</summary>
     public IReadOnlyCollection<string> IssuedTicked => _issuedTicked;
 
+    /// <summary>What is typed in the search box over the issued IDs.</summary>
+    public string IssuedSearch { get; private set; } = "";
+
+    public void SearchIssued(string text) => IssuedSearch = text;
+
+    /// <summary>
+    /// Does this issued ID answer the search? Every word typed is somewhere
+    /// in its number, name or job, whatever the capitals and accents.
+    /// </summary>
+    internal bool IssuedFound(RegisterEntry e) =>
+        IssuedSearch.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).All(word =>
+            CultureInfo.InvariantCulture.CompareInfo.IndexOf($"{e.Id} {e.Name} {e.Title}", word, CompareOptions.IgnoreCase | CompareOptions.IgnoreNonSpace) >= 0);
+
+    /// <summary>
+    /// Read the shared register again, for Issued IDs just opened: IDs issued
+    /// or corrected on another computer since the app started are listed too.
+    /// </summary>
+    public async Task RefreshIssued()
+    {
+        if (!_register.Shared || !_register.SignedIn) return;
+        await _register.LoadIndex(force: true);
+        RefreshDuplicate();
+        Changed?.Invoke();
+    }
+
     /// <summary>Show this issued ID's card, or put it away if it is the one showing.</summary>
     public void ShowIssued(string id)
     {
@@ -74,9 +99,9 @@ public sealed partial class Session
     public bool ReprintShown() => IssuedShown is { } id && Issued(id) is { } e && StartReprint(new[] { e });
 
     /// <summary>Print the ticked issued IDs again, one after another, in the order they are listed.</summary>
-    public bool ReprintTicked() => StartReprint(_register.All().Where(e => _issuedTicked.Contains(e.Id)).ToList());
+    public bool ReprintTicked() => StartReprint(_register.Issued().Where(e => _issuedTicked.Contains(e.Id)).ToList());
 
-    private RegisterEntry? Issued(string id) => _register.All().FirstOrDefault(e => e.Id == id);
+    private RegisterEntry? Issued(string id) => _register.Issued().FirstOrDefault(e => e.Id == id);
 
     private bool Queued(string id) => Queue.Any(q => q.Id == id);
 

@@ -359,6 +359,7 @@ public partial class MainWindow
         // SAFETY: the four rail buttons carry their tool's name as their Tag in the markup.
         var name = (string)((FrameworkElement)sender).Tag;
         _tool = _tool == name ? null : name;
+        if (_tool == ToolKey.Register) _ = _session.RefreshIssued();
         if (_tool == ToolKey.Register) RegisterUrlMsg.Text = "";
         Render();
     }
@@ -490,6 +491,15 @@ public partial class MainWindow
     /// <summary>The rows of Issued IDs as listed, for the window tests to press.</summary>
     internal IReadOnlyList<(CheckBox Tick, Button Row)> IssuedRows => _issuedRows;
 
+    private void IssuedSearch_TextChanged(object sender, TextChangedEventArgs e)
+    {
+        _session.SearchIssued(TxtIssuedSearch.Text);
+        // what was found shows whole, not only its first three
+        if (TxtIssuedSearch.Text.Trim().Length > 0) _registerOpen = true;
+        Render();
+        RegisterScroll.ScrollToTop();
+    }
+
     private void BtnRegisterFold_Click(object sender, RoutedEventArgs e)
     {
         _registerOpen = !_registerOpen;
@@ -507,6 +517,7 @@ public partial class MainWindow
         Show(RefusedPanel, v.RefusedShown);
         SetText(RefusedNote, v.RefusedNote);
         SetText(RegisterNote, v.Note);
+        Show(RegisterSearch, v.SearchShown);
         RenderIssuedPreview(v);
         RenderCorrection(v);
         // Core says how many show and what the button under them says (Screen.IssuedFold)

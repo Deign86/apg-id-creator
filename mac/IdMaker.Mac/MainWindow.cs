@@ -80,6 +80,7 @@ public sealed partial class MainWindow
     private readonly NSStackView _refusedPanel;
     private readonly NSButton _btnRefusedDone;
     private readonly NSTextField _registerNote = Ui.Note();
+    private readonly NSTextField _txtIssuedSearch = Ui.Field("Find an ID by name or number", 280);
     private readonly NSStackView _registerList = Ui.Column(8);
     private readonly NSButton _btnRegisterCsv;
     private readonly NSTextField _registerAccount = Ui.Note();
@@ -323,7 +324,7 @@ public sealed partial class MainWindow
             Ui.Row(8, _btnCorrectionSave, _btnCorrectionCancel));
         _issuedPreview = Ui.Column(6, _issuedPreviewHead, _issuedPreviewImage, _issuedPreviewNote, _btnReprintShown, _issuedChange, _issuedPreviewMsg);
         _registerRest = Ui.Column(10,
-            _refusedPanel, _registerNote, _registerList, _btnReprintTicked, _issuedPreview,
+            _refusedPanel, _registerNote, _txtIssuedSearch, _registerList, _btnReprintTicked, _issuedPreview,
             Ui.Row(8, _btnRegisterCsv, Ui.Button("Bring in a saved list", ImportRegisterCsv)),
             Ui.Label("Shared register", bold: true, maxWidth: 280), _registerAccount, _signInForm, _signedInActions, _registerMsg);
         // the drawer does not scroll here, so the boxes take the place of the list while an ID is corrected; what became of it is said over both
@@ -412,6 +413,8 @@ public sealed partial class MainWindow
             Render();
             if (_titleValues[index] == RoleChoice.Other) Window!.MakeFirstResponder(_txtTitleCustom);       // SAFETY: the window exists before anything in it can be pressed
         });
+        _txtIssuedSearch.PlaceholderString = "Find an ID by name or number";
+        _txtIssuedSearch.Changed += (_, _) => { _session.SearchIssued(_txtIssuedSearch.StringValue); Render(); };
         _txtTitleCustom.Changed += (_, _) => OnTitleCustomChanged();
         _txtTitleCustom.EditingEnded += (_, _) => { _session.Touch(Field.Title); Render(); };
         _btnForgetTitle = Ui.Button("Remove this title from the list", () => { _session.ForgetTitle(_session.Role1.Pick); Render(); });
@@ -1341,6 +1344,7 @@ public sealed partial class MainWindow
     internal void ToggleTool(string tool)
     {
         _tool = _tool == tool ? null : tool;
+        if (_tool == ToolKey.Register) _ = _session.RefreshIssued();
         Render();
     }
 
@@ -1392,6 +1396,7 @@ public sealed partial class MainWindow
         Ui.Show(_refusedPanel, v.RefusedShown);
         Ui.SetText(_refusedNote, v.RefusedNote);
         Ui.SetText(_registerNote, v.Note);
+        Ui.Show(_txtIssuedSearch, v.SearchShown);
         Ui.SetText(_registerMsg, _registerMessage);
         Ui.Show(_registerMsg, _registerMessage.Length > 0);
         RenderIssuedPreview(v);

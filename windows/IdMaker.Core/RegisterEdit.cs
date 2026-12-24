@@ -36,7 +36,7 @@ internal enum HeldIn
 }
 
 /// <summary>An issued ID as it was read, to be changed or removed.</summary>
-/// <param name="Local">This computer's own entry.</param>
+/// <param name="Local">This computer's own entry; for an ID only the register has, the register's.</param>
 /// <param name="Entry">What the operator is shown to correct.</param>
 internal sealed record IssuedRecord(HeldIn Held, RegisterEntry Local, RegisterEntry Entry)
 {
@@ -114,7 +114,14 @@ public sealed partial class Register
         if (there is null)
         {
             lock (_gate) _index?.Remove(local.Id);
+            if (!IsHere(local.Id)) return (null, $"{local.Id} is no longer in the shared register: it was removed, or given another number, on another computer.");
             return (new IssuedRecord(HeldIn.Here, local, local) { NotInRegister = true }, "");
+        }
+        if (!IsHere(local.Id))
+        {
+            // listed from the register alone, so whatever the register says now is this ID
+            NoteShared(there.Entry);
+            return (new IssuedRecord(HeldIn.Shared, there.Entry, there.Entry) { Fields = there.Fields, UpdateTime = there.UpdateTime, ChangedElsewhere = there.Entry != local }, "");
         }
         if (!await IsCardOf(local, there).ConfigureAwait(false))
         {
@@ -135,6 +142,9 @@ public sealed partial class Register
         }
         return (new IssuedRecord(HeldIn.Shared, local, entry) { Fields = there.Fields, UpdateTime = there.UpdateTime, ChangedElsewhere = changed }, "");
     }
+
+    /// <summary>Is this number on this computer's own list?</summary>
+    private bool IsHere(string id) { lock (_gate) return ReadLocal().Any(e => e.Id == id); }
 
     private SavedSignIn? Who() { lock (_gate) return SignInState(); }
 
@@ -297,8 +307,10 @@ public sealed partial class Register
     {
         lock (_gate)
         {
+            // an ID only the register has is not put on this computer's own list by correcting it
+            var here = IsHere(from.Id);
             var list = ReadLocal().Where(e => e.Id != from.Id && e.Id != to?.Id).ToList();
-            if (to is not null) list.Add(Kept(to, from));
+            if (to is not null && here) list.Add(Kept(to, from));
             _store.Write(Key, list);
             _corrections++;
             // made here only: what memory says of the number is touched only when it says this card

@@ -68,6 +68,101 @@ public class CorrectionTests
 
     private static string Value(JsonObject doc, string name) => (doc[name]?["stringValue"] ?? doc[name]?["integerValue"])?.ToString() ?? "";
 
+    /* ---- issued on another computer ------------------------------- */
+
+    /// <summary>A second computer, signed in to the same register, with nothing on its own list.</summary>
+    private static async Task<(Register Register, Session Session)> AnotherComputer(FakeFirebase firebase)
+    {
+        var store = new MemoryStore();
+        var register = await Make.SignedIn(firebase, store);
+        Assert.True(await register.LoadIndex());
+        return (register, Make.Session(register, store));
+    }
+
+    [Fact]
+    public async Task An_id_issued_on_another_computer_is_listed_found_and_corrected()
+    {
+        var (firebase, _, _, _) = await WithShared(Ana);
+        var (register, s) = await AnotherComputer(firebase);
+        Assert.Empty(register.All());
+        Assert.Equal(Ana.Id, Assert.Single(View(s).Rows).Id);
+        Assert.Equal("Cards issued on every computer, latest first.", View(s).Note);
+        s.SearchIssued("réyes");
+        Assert.Single(View(s).Rows);
+
+        await Edit(s, Ana);
+        s.SetCorrection(Field.First, "Maria");
+        Assert.Null(await s.SaveCorrection());
+
+        Assert.StartsWith("Saved.", s.IssuedSays);
+        Assert.Equal("Maria", Value(firebase.Docs[Ana.Id], "first"));
+        Assert.StartsWith("Maria", Assert.Single(View(s).Rows).Detail);
+        Assert.Empty(register.All());       // correcting it does not make it this computer's card
+    }
+
+    [Fact]
+    public async Task An_id_issued_on_another_computer_is_given_another_number_and_removed()
+    {
+        var (firebase, _, _, _) = await WithShared(Ana);
+        var (register, s) = await AnotherComputer(firebase);
+        await Edit(s, Ana);
+        s.SetCorrection(Field.Seq, "130");
+        Assert.Null(await s.SaveCorrection());
+        Assert.Equal("APG-2026-130", Assert.Single(firebase.Docs).Key);
+        Assert.Equal("APG-2026-130", Assert.Single(View(s).Rows).Id);
+
+        Assert.NotEqual("", s.RemoveIssuedAsks());
+        await s.RemoveIssued();
+        Assert.Equal("Removed. APG-2026-130 is free again.", s.IssuedSays);
+        Assert.Empty(firebase.Docs);
+        Assert.Empty(View(s).Rows);
+        Assert.Empty(register.All());
+    }
+
+    [Fact]
+    public async Task An_id_removed_elsewhere_after_it_was_listed_cannot_be_edited_here()
+    {
+        var (firebase, _, _, first) = await WithShared(Ana);
+        var (register, s) = await AnotherComputer(firebase);
+        await Remove(first, Ana);
+
+        await Edit(s, Ana);
+
+        Assert.Null(View(s).Correction);
+        Assert.Contains("no longer in the shared register", s.IssuedSays);
+        Assert.Empty(View(s).Rows);
+        Assert.Empty(register.All());
+    }
+
+    [Fact]
+    public async Task An_id_issued_on_another_computer_is_printed_again_here()
+    {
+        var (firebase, _, _, _) = await WithShared(Ana);
+        var (_, s) = await AnotherComputer(firebase);
+        s.TickIssued(Ana.Id, true);
+        Assert.True(s.ReprintTicked());
+        Assert.Equal((Ana.Last, Ana.First, true), (s.Last, s.First, s.Reissue));
+    }
+
+    [Fact]
+    public async Task Opening_issued_ids_brings_what_other_computers_issued_and_corrected()
+    {
+        var (firebase, _, register, s) = await WithShared(Ana);
+        var (elsewhere, other) = await AnotherComputer(firebase);
+        await Edit(other, Ana);
+        other.SetCorrection(Field.First, "Maria");
+        Assert.Null(await other.SaveCorrection());
+        var ben = Issued(125, "Cruz", "Ben");
+        elsewhere.Record(ben);
+        Assert.Equal(SharedOutcome.Sent, (await elsewhere.RecordShared(ben)).Outcome);
+
+        await s.RefreshIssued();
+
+        Assert.Equal(new[] { "APG-2026-124", "APG-2026-125" }, View(s).Rows.Select(r => r.Id).Order());
+        // this computer's own card says what it was corrected to, so it is not printed again as it was
+        Assert.StartsWith("Maria", Assert.Single(register.All()).Name);
+    }
+
     /* ---- on this computer only ------------------------------------ */
 
     [Fact]

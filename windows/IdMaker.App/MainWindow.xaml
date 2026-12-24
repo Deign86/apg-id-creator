@@ -130,6 +130,10 @@
                                     <Button Style="{StaticResource Button.Info}"
                                             ToolTip="Every card you save is listed here and also written to the shared register, which is what the duplicate check reads." />
                                 </StackPanel>
+                                <StackPanel x:Name="RegisterSearch" Margin="0,0,0,12" Visibility="Collapsed">
+                                    <TextBlock x:Name="LblIssuedSearch" Text="Find an ID by name or number" Style="{StaticResource Text.Label}" />
+                                    <TextBox x:Name="TxtIssuedSearch" Style="{StaticResource Input}" MaxLength="60" TextChanged="IssuedSearch_TextChanged" AutomationProperties.LabeledBy="{Binding ElementName=LblIssuedSearch}" />
+                                </StackPanel>
                                 <!--
                                   A table on the gold wash, like the Batch list: a tick to print it again
                                   with others, the number with the day it was issued under it, then the name

@@ -60,7 +60,7 @@ public enum MiddleNameStyle { Initial, Full, None }
 public static class CardConfig
 {
     public const string AppName = "Alpha Premier ID Maker";
-    public const string AppVersion = "2.1.0";          // stamped into every PDF's metadata
+    public const string AppVersion = "2.2.0";          // stamped into every PDF's metadata
 
     // Values the app's other files have to spell for themselves, because they
     // cannot read this one: the project files, the markup, the installer, the
