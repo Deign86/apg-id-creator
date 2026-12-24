@@ -164,14 +164,53 @@ public static class SignatureInk
     }
 
     /// <summary>Fit ink of this size into the signature box: no stretching, centred, thick strokes kept inside.</summary>
-    public static InkFit FitInto(SignatureSpec spec, double minX, double minY, double inkW, double inkH)
+    public static InkFit FitInto(SignatureSpec spec, double minX, double minY, double inkW, double inkH) =>
+        Place(spec, minX, minY, inkW, inkH, 1);
+
+    /// <summary>The ink's extent in the signature's own units: a scan's pixels, or the pad's.</summary>
+    public static (double MinX, double MinY, double W, double H) Extent(Signature sig) => sig switch
+    {
+        ScannedSignature scan => (0, 0, Math.Max(scan.Width, 1), Math.Max(scan.Height, 1)),
+        DrawnSignature drawn => Bounds(drawn),
+        _ => (0, 0, 1, 1),
+    };
+
+    /// <summary>
+    /// The most the signature can be made, as a multiple of the size that
+    /// fits the box: as far as spec.GrowSideMm past either side, or
+    /// spec.GrowBelowMm below, whichever it reaches first. Never under 1.
+    /// </summary>
+    public static double Largest(SignatureSpec spec, double inkW, double inkH)
+    {
+        var pad = spec.StrokeMm / 2;
+        var fit = Math.Min((spec.Box.W - 2 * pad) / inkW, (spec.Box.H - 2 * pad) / inkH);
+        return Math.Max(1, Math.Min(
+            (spec.Box.W + 2 * spec.GrowSideMm - 2 * pad) / (inkW * fit),
+            (spec.Box.H + spec.GrowBelowMm - 2 * pad) / (inkH * fit)));
+    }
+
+    /// <inheritdoc cref="Largest(SignatureSpec, double, double)"/>
+    public static double Largest(SignatureSpec spec, Signature sig)
+    {
+        var (_, _, w, h) = Extent(sig);
+        return Largest(spec, w, h);
+    }
+
+    /// <summary>
+    /// Place ink of this size on the card at `size` times the fit (held
+    /// between spec.SizeMin and Largest): centred across the box, centred
+    /// down it too, but never above the box's top, where the job title is.
+    /// At size 1 this is exactly the fit.
+    /// </summary>
+    public static InkFit Place(SignatureSpec spec, double minX, double minY, double inkW, double inkH, double size)
     {
         var pad = spec.StrokeMm / 2;
         double availW = spec.Box.W - 2 * pad, availH = spec.Box.H - 2 * pad;
-        var scale = Math.Min(availW / inkW, availH / inkH);
+        var fit = Math.Min(availW / inkW, availH / inkH);
+        var scale = fit * Math.Min(Largest(spec, inkW, inkH), Math.Max(spec.SizeMin, size));
         return new InkFit(
             spec.Box.X + pad + (availW - inkW * scale) / 2,
-            spec.Box.Y + pad + (availH - inkH * scale) / 2,
+            Math.Max(spec.Box.Y + pad, spec.Box.Y + pad + (availH - inkH * scale) / 2),
             minX, minY, scale);
     }
 

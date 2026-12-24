@@ -1,18 +1,25 @@
-// Copies the rows of the old register (the Google Sheet) into the new one
-// (Firestore, in the company's Firebase project). Run once, by someone with
-// a Keystone account, after the register's rules are deployed.
+// Copies a list of issued IDs into the shared register (Firestore, in the
+// company's Firebase project). Run by someone with a Keystone account, after
+// the register's rules are deployed.
 //
 //   node register/migrate.mjs <Register.csv>            copy the rows
 //   node register/migrate.mjs <Register.csv> --dry-run  only say what would be copied
 //
-// <Register.csv> is the sheet's "Register" tab saved from Google Sheets:
-// File -> Download -> Comma-separated values (.csv).
+// <Register.csv> is either of:
+// - the old register's "Register" tab saved from Google Sheets:
+//   File -> Download -> Comma-separated values (.csv);
+// - the list an ID Maker keeps on its own computer, saved from Issued IDs ->
+//   "Save the list as CSV". A copy built without the shared register (no
+//   FIREBASE secrets) keeps every card there and never sends one, so this is
+//   how those cards reach the register.
 //
 // It asks for the email and password of a Keystone account, signs in the way
 // the app does, and creates one document per number. It never changes or
-// removes anything: a number already in the new register is left as it is
-// and reported. A second row for the same number (a replacement card) goes
-// under the first. Running it twice copies nothing twice.
+// removes anything. A number already in the register under the same name is
+// left as it is; under another name it is somebody else's, so the row is not
+// copied and is reported for a person to settle. A second row for the same
+// number (a replacement card) goes under the first. Running it twice copies
+// nothing twice.
 //
 // Needs Node 18 or later and nothing else. It is a script, not part of the
 // app: the app has no Node in it. It is here because a one-off copy between
@@ -73,12 +80,21 @@ export function parseCsv(text) {
   return rows.filter((r) => r.some((v) => v.trim().length > 0));
 }
 
-/** The sheet's rows as register entries, oldest first. Rows without a number are counted and left out. */
+/** Who a card is for, as the register writes it (Register.cs, PersonKind.Parse): "intern", "employee", or "" when the text is neither. */
+export function kindOf(text) {
+  const k = String(text ?? '').trim().toLowerCase();
+  return k === 'intern' || k === 'employee' ? k : '';
+}
+
+/** The same person, whatever the case and spacing of the name. */
+export const samePerson = (a, b) => String(a ?? '').trim().replace(/\s+/g, ' ').toLowerCase() === String(b ?? '').trim().replace(/\s+/g, ' ').toLowerCase();
+
+/** The list's rows as register entries, oldest first. Rows without a number are counted and left out. */
 export function entriesOf(csvText) {
   const rows = parseCsv(csvText);
   if (rows.length === 0) return { entries: [], skipped: [] };
   const head = rows[0].map((h) => h.trim().toLowerCase());
-  if (!head.includes('id')) throw new Error('That file has no "id" column. Save the sheet\'s "Register" tab as CSV, header row included.');
+  if (!head.includes('id')) throw new Error('That file has no "id" column. Save the sheet\'s "Register" tab, or the ID Maker\'s list (Issued IDs, "Save the list as CSV"), as CSV with its header row.');
   const cell = (r, name) => { const i = head.indexOf(name); return i >= 0 && i < r.length ? r[i].trim() : ''; };
   const entries = [];
   const skipped = [];
@@ -98,6 +114,8 @@ export function entriesOf(csvText) {
       replacement: ['yes', 'true'].includes(cell(r, 'replacement').toLowerCase()),
       last: cell(r, 'last'), first: cell(r, 'first'), middle: cell(r, 'middle'), suffix: cell(r, 'suffix'),
       role1: cell(r, 'role1'), role2: cell(r, 'role2'),
+      // the app's list says who the card is for; the old sheet never did. Any other word is left out, as the app does.
+      kind: kindOf(cell(r, 'kind')),
     });
   });
   entries.sort((a, b) => a.issuedAt.localeCompare(b.issuedAt));
@@ -108,14 +126,15 @@ const text = (v) => ({ stringValue: v });
 const whole = (v) => ({ integerValue: String(v) });
 
 function documentOf(e, replacement, who) {
-  return {
-    fields: {
-      id: text(e.id), year: whole(e.year), seq: whole(e.seq), name: text(e.name), title: text(e.title), issuedAt: text(e.issuedAt),
-      replacement: { booleanValue: replacement },
-      last: text(e.last), first: text(e.first), middle: text(e.middle), suffix: text(e.suffix), role1: text(e.role1), role2: text(e.role2),
-      by: text(who.uid), byEmail: text(who.email),
-    },
+  const fields = {
+    id: text(e.id), year: whole(e.year), seq: whole(e.seq), name: text(e.name), title: text(e.title), issuedAt: text(e.issuedAt),
+    replacement: { booleanValue: replacement },
+    last: text(e.last), first: text(e.first), middle: text(e.middle), suffix: text(e.suffix), role1: text(e.role1), role2: text(e.role2),
+    by: text(who.uid), byEmail: text(who.email),
   };
+  // sent only when it is known, as the app sends it: the rules take a card without it, and no other word
+  if (e.kind) fields.kind = text(e.kind);
+  return { fields };
 }
 
 const replacementName = (e) => e.issuedAt.replace(/[^A-Za-z0-9]/g, '') || 'undated';
@@ -139,19 +158,22 @@ async function signIn(url, email, password) {
   return { token: body.idToken, uid: body.localId, email: body.email ?? email };
 }
 
-/** Every number in the new register. */
-async function numbersIn(list, token) {
-  const ids = [];
+/** Who a card in the register was issued to, and when, from Firestore's document. */
+const holderOf = (d) => ({ name: d?.fields?.name?.stringValue ?? '', issuedAt: d?.fields?.issuedAt?.stringValue ?? '' });
+
+/** Every card in the register, by number. */
+async function holdersIn(list, token) {
+  const held = new Map();
   let page = '';
   do {
     const res = await fetch(`${list}?pageSize=300${page ? `&pageToken=${encodeURIComponent(page)}` : ''}`, { headers: { Authorization: `Bearer ${token}` } });
     if (res.status === 403) throw new Error('This account may not use the ID register. Ask the CEO to add it in Keystone (Settings › User Accounts), and check the register\'s rules are deployed.');
     if (!res.ok) throw new Error(`The register answered with an error (HTTP ${res.status}).`);
     const body = await res.json();
-    for (const d of body.documents ?? []) ids.push(d.name.slice(d.name.lastIndexOf('/') + 1));
+    for (const d of body.documents ?? []) held.set(d.name.slice(d.name.lastIndexOf('/') + 1), holderOf(d));
     page = body.nextPageToken ?? '';
   } while (page);
-  return ids;
+  return held;
 }
 
 async function create(url, token, document) {
@@ -159,8 +181,10 @@ async function create(url, token, document) {
   return res.status;
 }
 
-async function exists(url, token) {
-  return (await fetch(url, { headers: { Authorization: `Bearer ${token}` } })).status === 200;
+/** The card at this address, or null when there is none to read. */
+async function cardAt(url, token) {
+  const res = await fetch(url, { headers: { Authorization: `Bearer ${token}` } });
+  return res.status === 200 ? holderOf(await res.json()) : null;
 }
 
 export async function main(argv, credentials) {
@@ -172,49 +196,62 @@ export async function main(argv, credentials) {
   }
   const { entries, skipped } = entriesOf(readFileSync(file, 'utf8'));
   const urls = endpoints(project());
-  console.log(`Rows in the sheet: ${entries.length}${skipped.length ? ` (and ${skipped.length} left out)` : ''}`);
+  console.log(`Rows in the list: ${entries.length}${skipped.length ? ` (and ${skipped.length} left out)` : ''}`);
   for (const s of skipped) console.log(`  left out, ${s}`);
 
   const email = credentials?.email ?? await ask('Keystone email: ');
   const password = credentials?.password ?? await ask('Password: ', true);
   const who = await signIn(urls.signIn, email.trim(), password);
 
-  const before = await numbersIn(urls.list, who.token);
-  console.log(`Numbers in the new register (${urls.where}) before: ${before.length}`);
+  const held = await holdersIn(urls.list, who.token);
+  const before = held.size;
+  console.log(`Numbers in the register (${urls.where}) before: ${before}`);
 
-  const taken = new Set(before);
   let copied = 0;
   let replacements = 0;
   let already = 0;
   const failed = [];
+  const clashes = [];
   for (const e of entries) {
     const number = encodeURIComponent(e.id);
-    if (!taken.has(e.id)) {
-      if (dry) { console.log(`  would copy ${e.id}  ${e.name}`); taken.add(e.id); copied++; continue; }
+    if (!held.has(e.id)) {
+      if (dry) { console.log(`  would copy ${e.id}  ${e.name}`); held.set(e.id, e); copied++; continue; }
       const status = await create(`${urls.list}?documentId=${number}`, who.token, documentOf(e, e.replacement, who));
-      if (status === 200) { console.log(`  copied ${e.id}  ${e.name}`); taken.add(e.id); copied++; continue; }
-      if (status !== 409 && !(status === 403 && await exists(`${urls.list}/${number}`, who.token))) { failed.push(`${e.id} (HTTP ${status})`); continue; }
-      taken.add(e.id);      // somebody issued it in the new register meanwhile
+      if (status === 200) { console.log(`  copied ${e.id}  ${e.name}`); held.set(e.id, e); copied++; continue; }
+      // somebody issued it in the register meanwhile: compare with theirs, as with any number already there
+      const there = status === 409 || status === 403 ? await cardAt(`${urls.list}/${number}`, who.token) : null;
+      if (!there) { failed.push(`${e.id} (HTTP ${status})`); continue; }
+      held.set(e.id, there);
     }
-    if (!e.replacement) { console.log(`  already there, left as it is: ${e.id}`); already++; continue; }
+    const holder = held.get(e.id);
+    if (!samePerson(holder.name, e.name)) {
+      // the number was given to two people: the register's card stays, this one is for a person to settle
+      console.log(`  NOT copied, the number is somebody else's: ${e.id}  ${e.name}`);
+      clashes.push(`${e.id} is ${holder.name}'s in the register${holder.issuedAt ? ` (issued ${holder.issuedAt.slice(0, 10)})` : ''}, and ${e.name}'s in the list`);
+      continue;
+    }
+    // the same card, even one that was a replacement when first copied (a number whose first card is not in the list)
+    if (!e.replacement || holder.issuedAt === e.issuedAt) { console.log(`  already there, left as it is: ${e.id}`); already++; continue; }
     // a later row for a number that is already there: a replacement card, kept under the first
     const name = replacementName(e);
     const under = `${urls.list}/${number}/replacements`;
     if (dry) { console.log(`  would copy ${e.id}  ${e.name} (replacement)`); replacements++; continue; }
     const status = await create(`${under}?documentId=${encodeURIComponent(name)}`, who.token, documentOf(e, true, who));
     if (status === 200) { console.log(`  copied ${e.id}  ${e.name} (replacement)`); replacements++; }
-    else if (status === 409 || (status === 403 && await exists(`${under}/${encodeURIComponent(name)}`, who.token))) { console.log(`  already there, left as it is: ${e.id} (replacement)`); already++; }
+    else if (status === 409 || (status === 403 && await cardAt(`${under}/${encodeURIComponent(name)}`, who.token))) { console.log(`  already there, left as it is: ${e.id} (replacement)`); already++; }
     else failed.push(`${e.id} replacement (HTTP ${status})`);
   }
 
-  const after = dry ? before : await numbersIn(urls.list, who.token);
-  console.log(`Numbers in the new register after: ${after.length}${dry ? ' (nothing was written: --dry-run)' : ''}`);
-  console.log(`${dry ? 'Would copy' : 'Copied'}: ${copied} number${copied === 1 ? '' : 's'}, ${replacements} replacement${replacements === 1 ? '' : 's'}. Already there: ${already}. Failed: ${failed.length}.`);
+  const after = dry ? null : await holdersIn(urls.list, who.token);
+  console.log(`Numbers in the register after: ${after ? after.size : before}${dry ? ' (nothing was written: --dry-run)' : ''}`);
+  console.log(`${dry ? 'Would copy' : 'Copied'}: ${copied} number${copied === 1 ? '' : 's'}, ${replacements} replacement${replacements === 1 ? '' : 's'}. Already there: ${already}. Somebody else's: ${clashes.length}. Failed: ${failed.length}.`);
   for (const f of failed) console.log(`  failed: ${f}`);
-  const missing = dry ? [] : [...new Set(entries.map((e) => e.id))].filter((id) => !after.includes(id));
-  if (missing.length > 0) console.log(`NOT in the new register: ${missing.join(', ')}`);
-  else if (!dry) console.log('Every number in the sheet is in the new register.');
-  return failed.length === 0 && missing.length === 0 ? 0 : 1;
+  for (const c of clashes) console.log(`  given twice: ${c}`);
+  if (clashes.length > 0) console.log('Each number given twice needs a person: decide who keeps it, and give the other a new card with a new number in the ID Maker.');
+  const missing = after ? [...new Set(entries.map((e) => e.id))].filter((id) => !after.has(id)) : [];
+  if (missing.length > 0) console.log(`NOT in the register: ${missing.join(', ')}`);
+  else if (after && clashes.length === 0) console.log('Every number in the list is in the register.');
+  return failed.length === 0 && missing.length === 0 && clashes.length === 0 ? 0 : 1;
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {

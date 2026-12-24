@@ -85,6 +85,59 @@ public class PhotoTests
     }
 
     [Fact]
+    public void Long_hair_over_the_shoulders_is_measured_at_the_temples()
+    {
+        // Hair past the shoulders leaves the outline no neck, and a blazer
+        // keeps one width a while before the arms flare a little below it.
+        // Climbing up from the widest row stopped on that flat stretch, so
+        // the head came out as wide as the shoulders and the face a third of
+        // its size. A real staff photo did this; this is its shape, drawn.
+        const int W = 600, H = 1000, HeadTop = 120, HeadW = 200, HeadH = 260, NeckW = 90, NeckH = 40, BodyW = 520;
+        var plain = Make.Silhouette(W, H, HeadTop, HeadW, HeadH, NeckW, NeckH, BodyW);
+        var longHair = Make.Silhouette(W, H, HeadTop, HeadW, HeadH, NeckW, NeckH, BodyW, img =>
+        {
+            void Paint(int x, int y)
+            {
+                var o = (y * W + x) * 4;
+                img.Data[o] = 40; img.Data[o + 1] = 30; img.Data[o + 2] = 25; img.Data[o + 3] = 255;
+            }
+            // hair from the temples, widening past the shoulders
+            int from = HeadTop + HeadH * 45 / 100, to = HeadTop + HeadH + NeckH + HeadH * 55 / 100;
+            for (var y = from; y < to; y++)
+            {
+                var half = HeadW / 2 + HeadW * 35 / 100 * (y - from) / (to - from);
+                for (var x = W / 2 - half; x <= W / 2 + half; x++) Paint(x, y);
+            }
+            // the arms flare a little below the jacket's square shoulders
+            for (var y = H * 7 / 10; y < H; y++)
+            {
+                var half = BodyW / 2 + 15 * (y - H * 7 / 10) / (H * 3 / 10);
+                for (var x = W / 2 - half; x <= W / 2 + half; x++) Paint(x, y);
+            }
+        });
+
+        var a = PhotoPipeline.Analyse(plain, "a.png", Spec).Check;
+        var b = PhotoPipeline.Analyse(longHair, "b.png", Spec).Check;
+        Assert.True(b.Ok, b.Problem);
+        Assert.DoesNotContain(b.Warnings, w => w.Contains("shoulders aren’t visible"));
+        // the hair at the temples counts towards the head, as short hair does: a
+        // little wider than the bare head, where the old reading was 2.6 times
+        Assert.InRange(b.Head!.Width, a.Head!.Width * 0.95, a.Head.Width * 1.10);
+    }
+
+    [Fact]
+    public void A_head_cut_off_at_the_chin_is_not_taken_for_long_hair()
+    {
+        // No shoulders at all, and the crown narrows towards the top: the
+        // long-hair reading must not take a slice of the crown for the head.
+        var chin = Make.Silhouette(600, 340, 60, 200, 260, 90, 40, 520);    // ends in the neck
+        var check = PhotoPipeline.Analyse(chin, "chin.png", Spec).Check;
+        Assert.True(check.Ok, check.Problem);
+        Assert.Contains(check.Warnings, w => w.Contains("shoulders aren’t visible"));
+        Assert.InRange(check.Head!.Width, 190, 215);
+    }
+
+    [Fact]
     public void A_closely_cropped_photo_is_not_enlarged_without_limit()
     {
         // head and a sliver of shoulders: reaching the bottom of the window

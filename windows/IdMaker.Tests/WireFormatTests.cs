@@ -188,9 +188,10 @@ public class WireFormatTests
     [Fact]
     public void The_migration_script_sends_the_fields_of_the_list_under_the_same_names()
     {
-        // register/migrate.mjs writes the same documents from the old sheet, in JavaScript, so it cannot
-        // read Core's list: it is held to it here. It sends every field that is always sent, then who
-        // issued it; not kind, which the old sheet never had and the rules let a document go without.
+        // register/migrate.mjs writes the same documents from the old sheet or a computer's saved list, in
+        // JavaScript, so it cannot read Core's list: it is held to it here. It sends every field that is
+        // always sent, then who issued it, then kind only when the row has it, as the app does: the old
+        // sheet never had it, and the rules let a document go without.
         var script = File.ReadAllText(Path.Combine(Repo.Root, "register", "migrate.mjs")).Replace("\r\n", "\n");
         var from = script.IndexOf("function documentOf(", StringComparison.Ordinal);
         Assert.True(from >= 0, "register/migrate.mjs no longer has a documentOf function.");
@@ -205,12 +206,15 @@ public class WireFormatTests
         Assert.Equal(always, written);
         Assert.Equal(15, written.Count);
         Assert.DoesNotContain(written, w => RegisterFields.All.Any(f => f.OnlyWhenKnown && f.Name == w.Name));
+        var whenKnown = RegisterFields.All.Where(f => f.OnlyWhenKnown).ToList();
+        Assert.NotEmpty(whenKnown);
+        Assert.All(whenKnown, f => Assert.Contains($"if (e.{f.Name}) fields.{f.Name} = text(e.{f.Name});", document));
 
-        // and every column it reads from the sheet is a field of the list (the sheet's headers are matched in lower case)
+        // and every column it reads is a field of the list (headers are matched in lower case), every field read
         var read = System.Text.RegularExpressions.Regex.Matches(script, @"cell\(r, '([a-z0-9]+)'\)").Select(m => m.Groups[1].Value).Distinct().ToList();
         Assert.NotEmpty(read);
         var names = RegisterFields.All.Select(f => f.Name.ToLowerInvariant()).ToList();
         Assert.All(read, column => Assert.Contains(column, names));
-        Assert.Equal(written.Count - 2, read.Count);
+        Assert.Equal(RegisterFields.All.Count, read.Count);
     }
 }
