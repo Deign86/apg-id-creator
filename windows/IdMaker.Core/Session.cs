@@ -42,9 +42,10 @@ public sealed class RoleChoice
 }
 
 /// <summary>Everything the front of one card is drawn from.</summary>
+/// <param name="SignatureSize">"Signature size on the card": times the size that fits the box, 1 when left out.</param>
 public sealed record CardData(
     string Name, string Title, int Year, int? Seq,
-    RgbaImage? Photo, PhotoPlacement? Placement, Signature? Signature);
+    RgbaImage? Photo, PhotoPlacement? Placement, Signature? Signature, double SignatureSize = 1);
 
 /// <summary>A finished card waiting to print with the others.</summary>
 public sealed record JobCard(string Id, string Label, string Title, CardData Data, RegisterEntry Entry, bool Current);
@@ -146,6 +147,11 @@ public sealed partial class Session
     public bool PhotoFixIsPrompt { get; private set; }
     public PhotoAdjust Adjust { get; private set; } = PhotoAdjust.None;
     public Signature? Signature { get; private set; }
+    /// <summary>
+    /// "Signature size on the card": times the size that fits the box. A new
+    /// signature (signed again, or another scan) starts back at 1.
+    /// </summary>
+    public double SignatureSize { get; private set; } = 1;
     public bool Reissue { get; private set; }
     public bool Example { get; private set; }
     public int StepIndex { get; private set; }
@@ -190,7 +196,31 @@ public sealed partial class Session
 
     public CardData CardData() => new(
         PrintedName, JobTitle, Year, SeqNumber,
-        Photo?.Image, Photo?.Check.Placement?.Adjusted(Adjust, Geometry.Photo), Signature);
+        Photo?.Image, Photo?.Check.Placement?.Adjusted(Adjust, Geometry.Photo), Signature, SignatureSize);
+
+    /// <summary>The most the signature can be made on this card's map; 1 with no signature.</summary>
+    public double SignatureLargest => Signature is { HasInk: true } sig ? SignatureInk.Largest(Geometry.Signature, sig) : 1;
+
+    /// <summary>The size as it is drawn: what was set, held to what the card has room for.</summary>
+    public double SignatureSizeShown => Math.Clamp(SignatureSize, Geometry.Signature.SizeMin, SignatureLargest);
+
+    /// <summary>
+    /// Where the signature takes up room on the card: its box, grown to take
+    /// in the ink once the signature is made bigger than the box. The window
+    /// outlines this on the signature step.
+    /// </summary>
+    public RectMm SignatureArea()
+    {
+        var spec = Geometry.Signature;
+        var box = spec.Box;
+        if (Signature is not { HasInk: true } sig) return box;
+        var (minX, minY, w, h) = SignatureInk.Extent(sig);
+        var at = SignatureInk.Place(spec, minX, minY, w, h, SignatureSize);
+        var pad = spec.StrokeMm / 2;
+        double left = Math.Min(box.X, at.Left - pad), top = Math.Min(box.Y, at.Top - pad);
+        double right = Math.Max(box.X + box.W, at.Left + w * at.Scale + pad), bottom = Math.Max(box.Y + box.H, at.Top + h * at.Scale + pad);
+        return new RectMm(left, top, right - left, bottom - top);
+    }
 
     public CardTextLayout? TextLayout() =>
         Measurer is null ? null : TextFit.Layout(Measurer, Geometry, PrintedName, JobTitle, Year, SeqNumber);
@@ -231,7 +261,8 @@ public sealed partial class Session
                 ? "This job title is too long for the card, even at the smallest size. Try a shorter wording." : "",
             [Field.Seq] = Seq.Length == 0 ? Required
                 : SeqNumber is null ? $"Invalid. Use 1 to {CardRules.MostSeqDigits} digits, such as 124."
-                : dup is not null && !Reissue ? DuplicateMessage(dup.Value)
+                // a replacement replaces an issued card; one already waiting in this print is never replaced
+                : dup is not null && (!Reissue || dup.Value.Source == DuplicateSource.Queue) ? DuplicateMessage(dup.Value)
                 : DupShared == SharedAnswer.Pending ? "Checking the shared register for this number…"
                 : "",
             [Field.Photo] = PhotoError.Length > 0 ? PhotoError : Photo is null ? Required : "",
@@ -265,12 +296,13 @@ public sealed partial class Session
         return null;
     }
 
-    private static string DuplicateMessage((RegisterEntry Entry, DuplicateSource Source) d)
+    private string DuplicateMessage((RegisterEntry Entry, DuplicateSource Source) d)
     {
         var e = d.Entry;
         if (d.Source == DuplicateSource.Queue) return $"{e.Id} is already waiting in this print, for {e.Name}. Use a different number.";
         var where = d.Source == DuplicateSource.Shared ? "in the shared register" : "on this computer";
-        return $"{e.Id} was already issued to {e.Name} on {e.IssuedOn} ({where}). Check the number with HR, or tick “Replacement card” below.";
+        return $"{e.Id} was already issued to {e.Name} on {e.IssuedOn} ({where}). "
+            + (_correcting is null ? "Check the number with HR, or tick “Replacement card” below." : "Use a different number.");
     }
 
     /// <summary>
@@ -284,6 +316,13 @@ public sealed partial class Session
         DupLocal = _register.Find(Year, seq);
         SharedEntry = null;
         var token = ++_dupToken;
+        // the number of the issued ID being corrected is its own: it is not a duplicate of itself
+        if (_correcting is not null && seq is { } own && Naming.EmployeeId(Year, own) == _correcting)
+        {
+            DupLocal = null;
+            DupShared = SharedAnswer.Free;
+            return;
+        }
         if (!_register.Shared || seq is null) { DupShared = SharedAnswer.Free; return; }
 
         var (known, entry) = _register.FindSharedNow(Year, seq);
@@ -533,10 +572,17 @@ public sealed partial class Session
         return digits;
     }
 
+    /// <summary>
+    /// The years the form offers: a few either side of this one, and the
+    /// card's own year as well when it is further away (an issued ID printed
+    /// again keeps the year of its number).
+    /// </summary>
     public IEnumerable<int> YearsOffered()
     {
         var thisYear = _now().Year;
+        if (Year < thisYear - CardConfig.YearsBack) yield return Year;
         for (var y = thisYear - CardConfig.YearsBack; y <= thisYear + CardConfig.YearsAhead; y++) yield return y;
+        if (Year > thisYear + CardConfig.YearsAhead) yield return Year;
     }
 
     public void SetYear(int year)
@@ -603,6 +649,22 @@ public sealed partial class Session
         Example = false;
         Touched.Add(Field.Signature);
         Signature = signature is { HasInk: true } ? signature : null;
+        SignatureSize = 1;
+    }
+
+    /// <summary>
+    /// Make the signature this many times the size that fits its box: held
+    /// between SizeMin and SignatureLargest, in whole percents except at the
+    /// largest, so the control knows it has reached it. A size that shows as
+    /// the same percent as the largest is the largest (a slider pushed to its
+    /// end, 153.2 %, is not left at 153 %).
+    /// </summary>
+    public void SetSignatureSize(double size)
+    {
+        if (Signature is not { HasInk: true }) return;
+        var largest = SignatureLargest;
+        var v = Math.Round(Math.Max(Geometry.Signature.SizeMin, size), 2, MidpointRounding.AwayFromZero);
+        SignatureSize = v >= largest - 0.005 ? largest : v;
     }
 
     /* ---- the print job -------------------------------------------- */
@@ -650,7 +712,8 @@ public sealed partial class Session
         // SAFETY: Ready() was true just above, and a card with no number is not ready.
         Queue.Add(new JobCard(Naming.EmployeeId(Year, data.Seq!.Value), Naming.CollapseSpaces(data.Name), data.Title, data, ReviewEntry ?? MakeEntry(), false));
         ClearCard(keepQueue: true);
-        GoStep(0);
+        // while issued IDs are being printed again, the next one is filled in instead of a blank form
+        if (!FillNext()) GoStep(0);
         return true;
     }
 
@@ -662,6 +725,8 @@ public sealed partial class Session
     public void CancelAdding()
     {
         if (Queue.Count == 0) return;
+        // and stops printing issued IDs again: nobody is filled in after this
+        _reprints.Clear();
         ClearCard(keepQueue: true);
         // the card on screen is blank now, so the cap would send us to step
         // 1: but the print this returns to is already made and waiting
@@ -686,7 +751,7 @@ public sealed partial class Session
         Role2.Clear();
         ShowRole2 = false;
         Seq = "";
-        Photo = null; PhotoError = ""; PhotoFixIsPrompt = false; Signature = null;
+        Photo = null; PhotoError = ""; PhotoFixIsPrompt = false; Signature = null; SignatureSize = 1;
         Adjust = PhotoAdjust.None;
         Year = _now().Year;
         Reissue = false;
@@ -694,7 +759,8 @@ public sealed partial class Session
         Example = false;
         ReviewEntry = null;
         BlockedAbout = null; BlockedText = "";
-        if (!keepQueue) { Queue.Clear(); Copies = null; }
+        ReprintOf = null;
+        if (!keepQueue) { Queue.Clear(); Copies = null; _reprints.Clear(); }
         PreviewPage = 0;
         RefreshDuplicate();
     }
@@ -896,9 +962,8 @@ public sealed partial class Session
         var waiting = new List<RegisterEntry>();
         var refused = new List<RefusedCard>();
         if (!_register.Shared) return new SharedReport(waiting, refused);
-        foreach (var e in issued)
+        foreach (var (e, write) in issued.Zip(await _register.RecordShared(issued).ConfigureAwait(false)))
         {
-            var write = await _register.RecordShared(e).ConfigureAwait(false);
             if (write.Outcome == SharedOutcome.Waiting) waiting.Add(e);
             if (write is { Outcome: SharedOutcome.Refused, Holder: { } holder }) refused.Add(new RefusedCard(e, holder));
         }

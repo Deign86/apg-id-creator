@@ -199,6 +199,8 @@ public static partial class PhotoPipeline
     // Narrower than this and the face cannot be seen: the photo is refused. Not PhotoSpec.MinHeadPx
     // (180, the card's own), under which a photo is used with a warning that it may print soft.
     private const double UnusableHeadPx = 40;
+    // Long hair over the shoulders: the head's widest stretch grows less than this share of its width.
+    private const double FlatGrowth = 0.12;
     public const int AnalysisMaxHeight = 800;   // head detection works on a copy this tall
     public const int WorkingMaxHeight = 2400;   // the keyed image kept for the card
 
@@ -338,6 +340,52 @@ public static partial class PhotoPipeline
     }
 
     /// <summary>
+    /// The head of a person whose long hair hides the neck, or null.
+    /// </summary>
+    /// <remarks>
+    /// Hair that falls past the shoulders leaves the outline no neck: it
+    /// widens all the way from the crown to the shoulders. A blazer then
+    /// keeps one width a while before the arms flare below it, the climb
+    /// in <see cref="FindHeadAndPlace"/> stops on that flat stretch, and
+    /// nothing under it is wide enough to be shoulders. A real staff photo
+    /// (long hair, on green) came out with a head as wide as the shoulders.
+    ///
+    /// The head is measured where the outline grows least on the way down,
+    /// above where it nears the shoulders' width: the temples, where it is
+    /// widest before the hair falls outward. That counts only when the
+    /// stretch really is flat (the crown of a head cut off at the chin is
+    /// not) and shoulders show up below it. The web app's 1.21.1 does the
+    /// same (`headUnderLongHair` in `src/photo.ts` on `release/1.21`).
+    /// </remarks>
+    private static (double HeadW, int NeckY, int ShoulderY)? HeadUnderLongHair(
+        double[] widths, Func<int, double> smooth, int top, int h, double maxW)
+    {
+        var win = Math.Max(2, Round(h * 0.03));
+        // no lower than where the outline nears the shoulders' width
+        var end = top;
+        while (end + 1 < h && smooth(end + 1) < maxW * 0.8) end++;
+        var flatY = -1;
+        var least = double.PositiveInfinity;
+        for (var y = top + win; y + win <= end; y++)
+        {
+            var growth = smooth(y + win) - smooth(y - win);
+            if (growth < least) { least = growth; flatY = y; }
+        }
+        if (flatY < 0 || least > smooth(flatY) * FlatGrowth) return null;
+
+        double headW = 0;
+        for (var y = top; y <= Math.Min(h - 1, flatY + win); y++) if (widths[y] > headW) headW = widths[y];
+        var shoulderY = -1;
+        for (var y = flatY; y < h; y++) if (smooth(y) > headW * 1.25) { shoulderY = y; break; }
+        if (shoulderY < 0 || headW == 0) return null;
+
+        // what lies below this is checked as the body: start where the hair fans out
+        var neckY = flatY;
+        while (neckY < shoulderY && smooth(neckY) <= headW * 1.1) neckY++;
+        return (headW, neckY, shoulderY);
+    }
+
+    /// <summary>
     /// Find the head on the analysis copy and work out where the full-size
     /// picture goes on the card. `keyed` says a backdrop colour was removed,
     /// which is when clothing can have gone with it.
@@ -422,6 +470,10 @@ public static partial class PhotoPipeline
 
         var shoulderY = -1;
         for (var y = neckY; y < h; y++) if (Smooth(y) > headW * 1.25) { shoulderY = y; break; }
+
+        // long hair over the shoulders hides the neck: measure the head at the temples
+        if ((shoulderY < 0 || headW == 0) && HeadUnderLongHair(widths, Smooth, top, h, maxW) is { } hair)
+            (headW, neckY, shoulderY) = hair;
 
         // How a person is framed is the photographer's call, not a reason
         // to turn the photo away. With no shoulders to measure against, the

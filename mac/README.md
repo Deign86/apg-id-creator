@@ -44,6 +44,8 @@ card or the form goes in Core with a test there.
 | Setup program offers the XP-Pen driver | the app offers it on first start, and on the signature step |
 | Setup program, Start menu | a disk image; drag the app to Applications |
 | Job-title chips | the same titles in a menu |
+| An issued ID's row is pressed to show its card | a **Show card** button on the row |
+| Correcting an issued ID opens under its card | the boxes take the place of the list: the drawer does not scroll |
 
 ## Building and checking
 

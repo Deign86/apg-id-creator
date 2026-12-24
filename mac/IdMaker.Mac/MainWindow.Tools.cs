@@ -385,6 +385,7 @@ public sealed partial class MainWindow
     private (double Dx, double Dy) _dragFrom;
 
     private bool CanDragPhoto => Screen.CanDragPhoto(_session, _front, EditingMap);
+    private bool CanSizeSignature => Screen.CanSizeSignature(_session, _front, EditingMap);
 
     private void WireCard()
     {
@@ -392,10 +393,17 @@ public sealed partial class MainWindow
         _photoDrag.Began = () => _dragFrom = (_session.Adjust.Dx, _session.Adjust.Dy);
         _photoDrag.Dragged = DragPhotoTo;
         _photoDrag.Ended = Render;
+        _photoDrag.CanWheel = () => CanSizeSignature || CanDragPhoto;
         _photoDrag.Wheel = larger =>
         {
-            var step = CardConfig.Photo.ZoomStep;
-            _session.SetZoom(_session.Adjust.Zoom * (larger ? 1 + step : 1 - step));
+            // on the signature step, with a signature, the wheel sizes the signature
+            if (CanSizeSignature)
+                _session.SetSignatureSize(_session.SignatureSizeShown + (larger ? 1 : -1) * _session.Geometry.Signature.SizeStep);
+            else
+            {
+                var step = CardConfig.Photo.ZoomStep;
+                _session.SetZoom(_session.Adjust.Zoom * (larger ? 1 + step : 1 - step));
+            }
             Render();
         };
     }

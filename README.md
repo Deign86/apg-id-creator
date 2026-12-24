@@ -145,6 +145,7 @@ for example `124`. The app turns it into `APG-2026-124`.
 > If that number has been used before, the box turns **red** and tells you
 > who already has it. Either use a different number, or — if you are
 > reprinting a lost card for the same person — tick **Replacement card**.
+> (Quicker: print it again from **Issued IDs**, below.)
 
 **3. Photo** — choose any clear photo of the person, or drag it onto the
 window. The app removes the background itself, on this computer; the
@@ -169,6 +170,12 @@ without signing.
 
 No tablet? **Use a scan** takes a photo of their signature on
 white paper.
+
+If the signature comes out small on the card (a scan with tall loops
+often does), use **Size on the card** under the buttons, or turn the mouse
+wheel over the card. It can go from half size up to as big as the card has
+room for, and it never covers the job title or the employee number.
+**Fit the box** puts it back.
 
 **5. Check and print** — you will see the actual sheet that will come out
 of the printer. Check the name, title and number, then press **Save the
@@ -198,6 +205,48 @@ waiting is listed under the preview.
 
 Changed your mind? **Stop adding and go back to the print** takes you back
 with everyone already added still there.
+
+### Printing an issued ID again
+
+Lost or damaged card? Click **Issued IDs** on the left. Once you are signed
+in, the IDs issued on every computer are listed, newest first. To find an
+older one, type part of the name or the number in the search box.
+
+- **Click a card** to see it. The name, job, number and QR code come from
+  the register. The photo and signature spaces are empty, because the app
+  never keeps them. (On the Mac, press **Show card** beside it.)
+- **Print again** fills in the form for that person and opens the photo
+  step. Take the photo and the signature again, then check and save as
+  usual. The card keeps its number and is recorded as a replacement.
+- **Several at once:** tick the cards, then press **Print the ticked IDs
+  again**. The app fills in the first person. After their photo and
+  signature, press **Go on to** *(the next name)* on the last step. Everyone
+  goes on the same sheet. **Skip to** *(the next name)* leaves out someone
+  who is not there today.
+
+If you change the number while printing a card again, it becomes a new
+ID, and the app says so above the form.
+
+### Correcting or removing an issued ID
+
+A misspelt name, the wrong job, the wrong number? Click **Issued IDs** on
+the left and click the card.
+
+- **Edit** opens its details: the name, the job, employee or intern, and
+  the number. Change what is wrong and press **Save changes**. The app
+  checks them as it does on a new card.
+- **The card already printed does not change.** After saving, press
+  **Print again** to make a new one, and take the old card back.
+- **Remove** deletes an ID issued by mistake. The app asks first: the
+  number is then free for somebody else, and it cannot be undone. Take the
+  card back before you remove it.
+
+An ID in the shared register is changed there, for every computer, so you
+need to be signed in and online. If somebody changed it while you had it
+open, nothing of theirs is lost: the app shows what it says now, and you
+make your change again.
+
+---
 
 ## Making many cards at once
 
@@ -305,6 +354,10 @@ computer issued that number a moment before yours did. Take the card
 back, make it again with a number that is free, then click **These cards
 are dealt with** under **Issued IDs**.
 
+**It says the register does not take changes to issued IDs yet.** Nothing
+was changed. Either the company's register has not been set to allow it, or
+your account may not do it. Ask the CEO, or whoever looks after Keystone.
+
 **The cut-out has bits of background in it, or cuts into the person.**
 The background remover works best when the person stands in front of a
 plain wall. Busy backgrounds — stripes, posters, shelves right behind
@@ -330,9 +383,10 @@ page. Print at 100% or "actual size".
 ## What the app keeps
 
 **It never stores photographs, and never sends them anywhere.** The photo
-is used to make the card, on this computer, and is then gone. If someone loses their ID, you will need the photo again to
-reprint it. That is on purpose — there is no store of employee photos to
-protect.
+is used to make the card, on this computer, and is then gone. If someone loses their ID, you will need the photo (and the
+signature) again to reprint it; the name, job and number come back from
+**Issued IDs**. That is on purpose — there is no store of employee photos
+to protect.
 
 **Every ID you issue is recorded** in the company's register: the
 number, the name, the job title, the date and who issued it. That is what

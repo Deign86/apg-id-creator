@@ -119,7 +119,7 @@ public static class CardDrawing
         Text(ops, m, geo.Title, layout.Title, ppm);
         Text(ops, m, geo.EmployeeNo, layout.EmployeeNo, ppm);
 
-        if (data.Signature is { HasInk: true }) Sign(ops, data.Signature, geo.Signature, ppm);
+        if (data.Signature is { HasInk: true }) Sign(ops, data.Signature, geo.Signature, ppm, data.SignatureSize);
         ops.Add(Qr(geo.Qr));
         return ops;
     }
@@ -142,17 +142,18 @@ public static class CardDrawing
         }
     }
 
-    private static void Sign(List<DrawOp> ops, Signature signature, SignatureSpec spec, double ppm)
+    // `size` is the operator's "Signature size on the card": 1 is the fit.
+    private static void Sign(List<DrawOp> ops, Signature signature, SignatureSpec spec, double ppm, double size)
     {
         if (signature is ScannedSignature scan)
         {
-            var fit = SignatureInk.FitInto(spec, 0, 0, scan.Width, scan.Height);
+            var fit = SignatureInk.Place(spec, 0, 0, scan.Width, scan.Height, size);
             ops.Add(new ScanOp(scan, spec.Color, fit.Left * ppm, fit.Top * ppm, scan.Width * fit.Scale * ppm, scan.Height * fit.Scale * ppm));
             return;
         }
         if (signature is not DrawnSignature drawn) return;
         var (minX, minY, inkW, inkH) = SignatureInk.Bounds(drawn);
-        var f = SignatureInk.FitInto(spec, minX, minY, inkW, inkH);
+        var f = SignatureInk.Place(spec, minX, minY, inkW, inkH, size);
         // Widths are asked for in pad units that come out as StrokeMm on the
         // card: a width of v mm is v / Scale pad units.
         var segments = SignatureInk.Segments(drawn, spec.MinStrokeMm / f.Scale, spec.StrokeMm / f.Scale);

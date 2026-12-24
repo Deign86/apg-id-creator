@@ -40,10 +40,13 @@ produced; the native app is held to both.
   is never in the source or in a plain file. `SecretTests` holds this.
 - **Tests never call the real project.** `Make.LocalRegister`,
   `FakeFirebase` and `FakeHttp` stand in, on a project that does not exist.
-- **An issued ID is created, never changed.** The app has no request that
-  updates or deletes one, and the rules (`firestore.rules` in
-  `Deign86/apg-keystone`) allow none. A change to what the app sends is
-  made there in the same piece of work; see `register/README.md`.
+- **An issued ID is changed only when an operator asks for that one.**
+  Issuing a card creates a document and never writes over one. Correcting
+  or removing one (`RegisterEdit.cs`) is conditional on the document being
+  as it was read, says who did it, and is never queued. What the app sends
+  is what the rules (`firestore.rules` in `Deign86/apg-keystone`) accept: a
+  change to it is made there in the same piece of work; see
+  `register/README.md`.
 - **Every cast carries a `// SAFETY:` comment** saying why it cannot
   fail. A deliberate shortcut carries `// shortcut: <its limit>, <when to
   revisit>`.

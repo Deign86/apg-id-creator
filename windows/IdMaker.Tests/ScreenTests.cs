@@ -600,7 +600,7 @@ public class ScreenTests
         Assert.True(listed.ExportEnabled);
         Assert.Equal("Latest cards issued on this computer.", listed.Note);
         Assert.Equal(25, listed.Rows.Count);
-        Assert.Equal("… and 5 more in the saved list.", listed.More);
+        Assert.Equal("… and 5 more. Search by name or number to find them.", listed.More);
         Assert.Equal("APG-2026-030 (replacement)", listed.Rows[0].Head);
         Assert.Equal("Person 30 · IT Associate", listed.Rows[0].Detail);
         Assert.NotEqual("", listed.Rows[0].When);
@@ -609,8 +609,19 @@ public class ScreenTests
         // the Mac's drawer is the shorter one
         var mac = Must(Screen.From(s, Mac with { Tool = ToolKey.Register }).Register);
         Assert.Equal(12, mac.Rows.Count);
-        Assert.Equal("… and 18 more in the saved list.", mac.More);
+        Assert.Equal("… and 18 more. Search by name or number to find them.", mac.More);
         Assert.NotEqual(listed.Key, mac.Key);
+
+        // the search looks through all thirty, not only the ones listed
+        s.SearchIssued(" person  2026-003 ");
+        var found = Must(Screen.From(s, Windows with { Tool = ToolKey.Register }).Register);
+        Assert.Equal("APG-2026-003", Assert.Single(found.Rows).Id);
+        Assert.Equal("", found.More);
+        s.SearchIssued("nobody");
+        var none = Must(Screen.From(s, Windows with { Tool = ToolKey.Register }).Register);
+        Assert.Empty(none.Rows);
+        Assert.True(none.SearchShown);
+        Assert.Equal("No issued ID matches that. Try a last name or a number.", none.Note);
     }
 
     [Fact]

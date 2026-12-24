@@ -53,6 +53,10 @@ internal static class WindowTest
             else
             {
                 await A_card_can_be_made_from_start_to_saved_pdf(repo);
+                await An_issued_id_shows_its_card_and_is_printed_again_with_a_new_photo_and_signature(repo);
+                await Ticked_issued_ids_are_printed_again_one_after_another_onto_one_sheet(repo);
+                await An_issued_id_is_corrected_and_given_another_number_in_the_shared_register();
+                await An_issued_id_is_removed_once_the_operator_has_said_yes();
                 await Signing_in_under_issued_ids_connects_this_computer_to_the_shared_register();
                 await A_card_the_register_refused_is_put_in_front_of_the_operator_until_it_is_dealt_with();
                 await The_background_remover_runs_on_this_mac();
@@ -223,6 +227,154 @@ internal static class WindowTest
         Check("the number just issued is refused for somebody else", s.StepIndex == (int)Step.Title);
         Check($"and the line says who has it (“{window.SeqLine}”)", window.SeqLine.Contains(id) && window.SeqLine.Contains("Reyes"));
         Shoot(window, "5-duplicate");
+        window.Window.Close();
+    }
+
+    /// <summary>An ID issued on this Mac before the window opens, as the register keeps it: words only.</summary>
+    private static RegisterEntry IssuedBefore(string folder, int seq, string last, string first, string title)
+    {
+        var parts = new NameParts(last, first, "", "");
+        var entry = RegisterEntry.Issue(DateTime.Now.Year, seq, Naming.ComposeName(parts), title, parts, title, "", PersonKind.Employee, false, DateTime.Now.AddMinutes(seq - 60));
+        new Register(new FileStore(folder)) { Project = null }.Record(entry);
+        return entry;
+    }
+
+    /// <summary>Add the photo and the signature again, and go on to the check.</summary>
+    private static async Task TakeAgain(MainWindow window, string repo)
+    {
+        await window.AcceptPhotoFile(Path.Combine(repo, "assets", "example-cut-out.png"));
+        Press(window.NextButton);
+        Press(window.SignButton);
+        Press(window.NextButton);
+    }
+
+    private static async Task An_issued_id_shows_its_card_and_is_printed_again_with_a_new_photo_and_signature(string repo)
+    {
+        Console.WriteLine("An issued ID shows its card and is printed again with a new photo and signature");
+        var folder = TempFolder();
+        var ana = IssuedBefore(folder, 124, "Reyes", "Ana", "HR Associate");
+        var window = Open(folder, new Register(new FileStore(folder)) { Project = null });
+        var s = window.Session;
+
+        Press(window.RegisterRailButton);
+        Check("Issued IDs lists it with a tick and a button that shows its card", window.IssuedRows.Count == 1 && window.IssuedRows[0].Show.Title == "Show card");
+        Press(window.IssuedRows[0].Show);
+        Check($"pressing it shows its card (“{window.IssuedPreviewLine}”)", window.IssuedPreviewShown && window.IssuedPreviewLine == $"{ana.Id} · Ana Reyes");
+        Check("without the photo or the signature, which are not kept", s.IssuedShown == ana.Id && s.Photo is null);
+        Shoot(window, "issued-preview");
+
+        Press(window.ReprintShownButton);
+        Check("Print again fills the form and opens the photo", s.StepIndex == (int)Step.Photo && s.Last == "Reyes" && s.First == "Ana" && s.Seq == "124" && s.Reissue && s.Photo is null);
+        Check($"the drawer makes way, and the form says whose card it is (“{window.ReprintLine}”)", !window.DrawerShown && window.ReprintLine == $"Printing {ana.Id} again, for Ana Reyes.");
+        Shoot(window, "issued-print-again");
+
+        await TakeAgain(window, repo);
+        Check("with the photo and the signature taken again, it reaches the check", s.StepIndex == Session.LastStep);
+        await window.SavePrint(Path.Combine(folder, "again.pdf"));
+        var issued = window.Register.All();
+        Check("saved, it is issued as a replacement for the same number", issued.Count == 1 && issued[0].Id == ana.Id && issued[0].Replacement);
+        Check("and the form no longer says it is being printed again", window.ReprintLine.Length == 0);
+        window.Window.Close();
+    }
+
+    private static async Task Ticked_issued_ids_are_printed_again_one_after_another_onto_one_sheet(string repo)
+    {
+        Console.WriteLine("Ticked issued IDs are printed again one after another onto one sheet");
+        var folder = TempFolder();
+        var ana = IssuedBefore(folder, 1, "Reyes", "Ana", "HR Associate");
+        var ben = IssuedBefore(folder, 2, "Cruz", "Ben", "IT Associate");
+        var cara = IssuedBefore(folder, 3, "Lim", "Cara", "Marketing Associate");
+        var window = Open(folder, new Register(new FileStore(folder)) { Project = null });
+        var s = window.Session;
+
+        Press(window.RegisterRailButton);
+        Check("with nothing ticked there is no button to print them", window.ReprintTickedButton.Hidden);
+        // newest first: Cara, Ben, Ana; Ben and Ana are ticked
+        foreach (var i in new[] { 1, 2 })
+        {
+            var tick = window.IssuedRows[i].Tick;
+            tick.State = NSCellStateValue.On;
+            Press(tick);
+        }
+        Check($"two ticked, the button says so (“{window.ReprintTickedButton.Title}”)", !window.ReprintTickedButton.Hidden && window.ReprintTickedButton.Title == "Print the 2 ticked IDs again");
+        Check("the ticks stay where they were put", window.IssuedRows.Select(r => r.Tick.State == NSCellStateValue.On).SequenceEqual(new[] { false, true, true }));
+        Shoot(window, "issued-ticked");
+
+        Press(window.ReprintTickedButton);
+        Check($"the newest ticked is filled in first (“{window.ReprintLine}”)", s.Last == "Cruz" && window.ReprintLine == $"Printing {ben.Id} again, for Ben Cruz.");
+        Check($"and the one after it is named (“{window.SkipReprintButton.Title}”)", window.SkipReprintButton.Title == "Skip to Ana Reyes");
+
+        await TakeAgain(window, repo);
+        Check($"on the check, the button goes on to the next (“{window.AddAnotherButton.Title}”)", window.AddAnotherButton.Title == "Go on to Ana Reyes");
+        Press(window.AddAnotherButton);
+        Check("which fills in the next person and opens the photo", s.Last == "Reyes" && s.StepIndex == (int)Step.Photo && s.Queue.Count == 1);
+
+        await TakeAgain(window, repo);
+        Check("both are in the one print", s.JobCards().Select(c => c.Id).SequenceEqual(new[] { ben.Id, ana.Id }));
+        await window.SavePrint(Path.Combine(folder, "both.pdf"));
+        var r = window.Register;
+        Check("saved, both are issued as replacements, and the one not ticked is as it was",
+            r.Find(ana.Year, ana.Seq) is { Replacement: true } && r.Find(ben.Year, ben.Seq) is { Replacement: true } && r.Find(cara.Year, cara.Seq) is { Replacement: false });
+        window.Window.Close();
+    }
+
+    /// <summary>A Mac signed in to the pretend register, with one ID issued on it that is in the register too.</summary>
+    private static async Task<(MainWindow Window, FakeFirebase Firebase, RegisterEntry Card)> WithOneInTheRegister()
+    {
+        var folder = TempFolder();
+        var firebase = new FakeFirebase();
+        var keeper = new FakeKeeper();
+        var ana = IssuedBefore(folder, 124, "Reyes", "Anna", "HR Associate");
+        var before = new Register(new FileStore(folder), firebase.Http, keeper) { Project = FakeFirebase.Project };
+        Check("signed in beforehand", (await before.SignIn(FakeFirebase.Email, FakeFirebase.Password)).Ok);
+        Check("and the card is in the register", (await before.RecordShared(ana)).Outcome == SharedOutcome.Sent);
+        var window = Open(folder, new Register(new FileStore(folder), firebase.Http, keeper) { Project = FakeFirebase.Project });
+        Press(window.RegisterRailButton);
+        Press(window.IssuedRows[0].Show);
+        return (window, firebase, ana);
+    }
+
+    private static async Task An_issued_id_is_corrected_and_given_another_number_in_the_shared_register()
+    {
+        Console.WriteLine("An issued ID is corrected and given another number in the shared register");
+        var (window, firebase, ana) = await WithOneInTheRegister();
+
+        Press(window.EditShownButton);
+        Check("Edit opens its boxes, filled in", await Until(() => window.CorrectionShown) && window.EditFirstBox.StringValue == "Anna" && window.EditSeqBox.StringValue == "124");
+        Shoot(window, "issued-edit");
+        window.EditFirstBox.StringValue = "";
+        window.OnCorrectionChanged(window.EditFirstBox, Field.First);
+        Press(window.CorrectionSaveButton);
+        Check("an empty name is not saved", window.CorrectionShown && firebase.Get(ana.Id)?.Name == "Anna Reyes");
+        window.EditFirstBox.StringValue = "Ana";
+        window.OnCorrectionChanged(window.EditFirstBox, Field.First);
+        window.EditSeqBox.StringValue = "130";
+        window.OnCorrectionChanged(window.EditSeqBox, Field.Seq);
+        // the register may still be being read for the first time: until it has been, the number is not known to be free
+        Check("the new number is checked and is free", await Until(() => window.EditSeqLine.Length == 0));
+        Press(window.CorrectionSaveButton);
+        Check("saved, the boxes go away", await Until(() => !window.CorrectionShown));
+        var number = Naming.EmployeeId(ana.Year, 130);
+        Check("the register has it under the new number only, with the name put right", firebase.Docs.Count == 1 && firebase.Get(number)?.Name == "Ana Reyes");
+        Check($"its card shows what it says now (“{window.IssuedPreviewLine}”)", window.IssuedPreviewShown && window.IssuedPreviewLine == $"{number} · Ana Reyes");
+        Check($"and it says to print the card again (“{window.IssuedSaysLine}”)", window.IssuedSaysLine.Contains("press Print again"));
+        Shoot(window, "issued-edited");
+        window.Window.Close();
+    }
+
+    private static async Task An_issued_id_is_removed_once_the_operator_has_said_yes()
+    {
+        Console.WriteLine("An issued ID is removed once the operator has said yes");
+        var (window, firebase, ana) = await WithOneInTheRegister();
+        var asked = "";
+        window.Confirm = (question, _) => { asked = question; return false; };
+        Press(window.RemoveShownButton);
+        Check($"it asks first (“{asked}”)", asked.Contains($"Remove {ana.Id}, Anna Reyes") && asked.Contains("free"));
+        Check("and a no leaves it", firebase.Docs.Count == 1 && window.Register.All().Count == 1);
+        window.Confirm = (_, _) => true;
+        Press(window.RemoveShownButton);
+        Check("a yes takes it out of the register", await Until(() => firebase.Docs.Count == 0 && window.IssuedRows.Count == 0));
+        Check($"and says the number is free (“{window.IssuedSaysLine}”)", window.IssuedSaysLine == $"Removed. {ana.Id} is free again.");
         window.Window.Close();
     }
 

@@ -43,7 +43,15 @@ public sealed record PhotoSpec(
 
 public sealed record QrSpec(double X, double Y, double Size, string Content, char ErrorCorrection, string Background, string Color);
 
-public sealed record SignatureSpec(RectMm Box, string Color, double StrokeMm, double MinStrokeMm);
+/// <summary>
+/// Where the signature goes and how it is drawn. GrowSideMm and GrowBelowMm
+/// are how far past the box it may reach when it is made bigger (either side,
+/// and down); SizeMin and SizeStep are the size control's floor and step, as
+/// fractions of the size that fits the box.
+/// </summary>
+public sealed record SignatureSpec(
+    RectMm Box, string Color, double StrokeMm, double MinStrokeMm,
+    double GrowSideMm, double GrowBelowMm, double SizeMin, double SizeStep);
 
 public sealed record Paper(string Key, string Label, double WidthMm, double HeightMm);
 
@@ -52,7 +60,7 @@ public enum MiddleNameStyle { Initial, Full, None }
 public static class CardConfig
 {
     public const string AppName = "Alpha Premier ID Maker";
-    public const string AppVersion = "2.0.5";          // stamped into every PDF's metadata
+    public const string AppVersion = "2.2.0";          // stamped into every PDF's metadata
 
     // Values the app's other files have to spell for themselves, because they
     // cannot read this one: the project files, the markup, the installer, the
@@ -198,7 +206,16 @@ public static class CardConfig
 
     // The signature is trimmed to its ink, fitted inside the box without
     // stretching, centred and drawn in white.
-    public static readonly SignatureSpec Signature = new(new RectMm(34.9, 69.084, 17, 5.64), "#FFFFFF", 0.38, 0.16);
+    //
+    // A scan with tall loops fits by its height and comes out narrow, so on
+    // the signature step it can be made bigger or smaller than that fit.
+    // Bigger stays centred on the box and never goes above its top, where
+    // the job title is; it may reach 1.5 mm past either side and 2.8 mm down
+    // into the gap above the employee number, and no further. Smaller stops
+    // at half. Release 1.21.1 of the web app does the same.
+    public static readonly SignatureSpec Signature = new(
+        new RectMm(34.9, 69.084, 17, 5.64), "#FFFFFF", 0.38, 0.16,
+        GrowSideMm: 1.5, GrowBelowMm: 2.8, SizeMin: 0.5, SizeStep: 0.1);
 
     // The prompt HR pastes into Gemini / ChatGPT to turn any phone photo
     // into a green-screen portrait the app can cut out itself. Keep

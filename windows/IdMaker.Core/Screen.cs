@@ -96,9 +96,16 @@ public sealed record PhotoView(
     Tone Tone, string Message, string ButtonTitle, bool ButtonEnabled, bool HasPhoto, string FileName,
     bool ResetEnabled, double ZoomPercent, string ZoomText, bool CanDrag, bool WantsPrompt, string GuideLabel);
 
-public sealed record SignView(string Error, string ButtonTitle, bool HasSignature, string Help, string Message, string TabletNote)
+/// <param name="SizePercent">"Signature size on the card", in percent of the size that fits the box.</param>
+/// <param name="SizeMinPercent">Where its control starts.</param>
+/// <param name="SizeMaxPercent">Where its control ends: the most this signature can be made.</param>
+public sealed record SignView(
+    string Error, string ButtonTitle, bool HasSignature, string Help, string Message, string TabletNote,
+    double SizePercent, double SizeMinPercent, double SizeMaxPercent, string SizeText, bool SizeResetEnabled)
 {
     public bool MessageShown => Message.Length > 0;
+    /// <summary>The size control shows once there is a signature to size.</summary>
+    public bool SizeShown => HasSignature;
 }
 
 public sealed record CheckView(
@@ -106,7 +113,7 @@ public sealed record CheckView(
     bool SummaryShown, string SummaryName, string SummaryTitle, string SummaryNumber,
     bool WarningShown, string Warning,
     bool HasPlan, string CopiesText, bool CopiesDownEnabled, bool CopiesUpEnabled, string CopiesLabel, string PrintNote,
-    string FileLine, bool SaveEnabled, string SaveTitle, bool PicturesEnabled, bool AddAnotherEnabled);
+    string FileLine, bool SaveEnabled, string SaveTitle, bool PicturesEnabled, bool AddAnotherEnabled, string AddAnotherTitle);
 
 /// <summary>One step in the bar across the top of the form.</summary>
 public sealed record StepChip(string Label, bool Locked, bool Current, bool Done, string Says, string ToolTip, string Short);
@@ -123,11 +130,23 @@ public sealed record JobView(bool Shown, string Key, IReadOnlyList<JobRow> Rows,
 public sealed record ToolsView(string? Open, bool DesignOffered, string DrawerTitle, int Issued, string RegisterButton);
 
 /// <summary>One issued ID in the drawer's list.</summary>
-public sealed record IssuedRow(string Head, string When, string Detail);
+/// <param name="Id">Its number: what the window passes back when the row is pressed or ticked.</param>
+/// <param name="Shown">Its card is the one showing under the list.</param>
+/// <param name="Ticked">It is ticked, to be printed again with the others ticked.</param>
+/// <param name="Says">What the row is called to a screen reader: pressing it shows the card.</param>
+/// <param name="TickSays">What its tick box is called.</param>
+/// <param name="ShowTitle">The words on a button of its own that shows the card, where the row itself is not one (the Mac's).</param>
+public sealed record IssuedRow(string Head, string When, string Detail, string Id, bool Shown, bool Ticked, string Says, string TickSays, string ShowTitle);
 
+/// <param name="SearchShown">The search box is offered: there is an issued ID to find.</param>
+/// <param name="Preview">The card of the row pressed, or null.</param>
+/// <param name="ReprintTicked">The button that prints the ticked ones again; "" while none is ticked.</param>
+/// <param name="Correction">The boxes an issued ID is corrected in, or null while none is.</param>
+/// <param name="IssuedSays">What became of the last Edit, Save changes or Remove, or "". It stays when the card shown has gone.</param>
 public sealed record RegisterView(
-    bool ExportEnabled, string Note, string Key, IReadOnlyList<IssuedRow> Rows, string More,
-    string Account, bool SignInShown, bool SignedInShown, bool RefusedShown, string RefusedNote);
+    bool ExportEnabled, string Note, bool SearchShown, string Search, string Key, IReadOnlyList<IssuedRow> Rows, string More,
+    string Account, bool SignInShown, bool SignedInShown, bool RefusedShown, string RefusedNote,
+    IssuedPreview? Preview, string ReprintTicked, CorrectionView? Correction, string IssuedSays, Tone IssuedSaysTone);
 
 /// <summary>What happens to the window after a move between steps.</summary>
 /// <param name="StepChanged">A different step is open than before.</param>
@@ -138,9 +157,10 @@ public sealed record RegisterView(
 public sealed record MoveEffects(bool StepChanged, bool ShowFront, bool Saved, FocusTarget? Focus, bool OpenSigning);
 
 /// <summary>Everything the window shows that is decided by a rule.</summary>
-public sealed record Screen(
+public sealed partial record Screen(
     int StepIndex, StageView Stage, NameView Name, TitleView Title, NumberView Number, PhotoView Photo, SignView Sign,
-    CheckView? Check, IReadOnlyList<StepChip> Chips, FooterView Footer, JobView Job, ToolsView Tools, RegisterView? Register)
+    CheckView? Check, IReadOnlyList<StepChip> Chips, FooterView Footer, JobView Job, ToolsView Tools, RegisterView? Register,
+    ReprintView Reprint)
 {
     /// <summary>How many issued IDs the drawer lists. The two windows differ: see the decision log.</summary>
     public static int IssuedListed(HostPlatform platform) => platform == HostPlatform.Windows ? 25 : 12;
@@ -201,7 +221,8 @@ public sealed record Screen(
             Footer: FooterLine(s, p, onCheck, input),
             Job: JobStrip(s, cards, onCheck, input),
             Tools: tools,
-            Register: tools.Open == ToolKey.Register ? RegisterTool(s.Register, input.Platform) : null);
+            Register: tools.Open == ToolKey.Register ? RegisterTool(s, input.Platform) : null,
+            Reprint: ReprintLine(s, onCheck, input.Saved));
     }
 
     private static NameView NameStep(Session s, Dictionary<Field, string> p, Func<Field, string> shown)
@@ -280,9 +301,18 @@ public sealed record Screen(
     public static bool CanDragPhoto(Session s, bool front, bool editingMap) =>
         s.Photo is not null && front && !editingMap && s.StepIndex != Session.LastStep;
 
+    /// <summary>
+    /// Does the wheel over the card size the signature? On the signature
+    /// step, with a signature, on the front. Anywhere else it is the photo's
+    /// (CanDragPhoto); dragging is always the photo's.
+    /// </summary>
+    public static bool CanSizeSignature(Session s, bool front, bool editingMap) =>
+        s.Signature is { HasInk: true } && front && !editingMap && s.StepIndex == (int)Step.Sign;
+
     private static SignView SignStep(Session s, string error, ScreenInput input)
     {
         var signature = s.Signature;
+        var size = s.SignatureSizeShown * 100;
         return new SignView(
             Error: error,
             ButtonTitle: signature is null ? "Sign now" : "Sign again",
@@ -295,7 +325,12 @@ public sealed record Screen(
             TabletNote: input.TabletDriver ? "A pen tablet draws thicker where you press harder."
                 : input.Platform == HostPlatform.Windows
                     ? "No pen tablet driver is installed on this computer, so sign with the mouse or use a scan. The installer can add the XP-Pen driver."
-                    : "No pen tablet driver was found on this Mac, so sign with the mouse or trackpad, or use a scan. The app can install the XP-Pen driver.");
+                    : "No pen tablet driver was found on this Mac, so sign with the mouse or trackpad, or use a scan. The app can install the XP-Pen driver.",
+            SizePercent: size,
+            SizeMinPercent: s.Geometry.Signature.SizeMin * 100,
+            SizeMaxPercent: s.SignatureLargest * 100,
+            SizeText: string.Create(CultureInfo.CurrentCulture, $"{Math.Round(size):0} %"),
+            SizeResetEnabled: signature is not null && Math.Abs(s.SignatureSizeShown - 1) > 1e-9);
     }
 
     private static CheckView CheckStep(Session s, Dictionary<Field, string> p, List<JobCard> cards, ScreenInput input)
@@ -331,7 +366,9 @@ public sealed record Screen(
             SaveEnabled: cards.Count > 0 && !input.Saving,
             SaveTitle: input.Saving ? "Saving the PDF…" : "Save the PDF",
             PicturesEnabled: hasCurrent && !input.Saving,
-            AddAnotherEnabled: hasCurrent && !input.Saving);
+            AddAnotherEnabled: hasCurrent && !input.Saving,
+            // while issued IDs are printed again, the button goes on to the next one
+            AddAnotherTitle: s.ReprintsWaiting.Count > 0 ? $"Go on to {s.ReprintsWaiting[0].Name}" : "Add another ID to this print");
     }
 
     private static List<StepChip> StepChips(Session s, Dictionary<Field, string> p)
@@ -419,7 +456,7 @@ public sealed record Screen(
         // the design can only be changed before an ID is started
         var designOk = s.DesignAllowed;
         var open = !designOk && input.Tool == ToolKey.Design ? null : input.Tool;
-        var issued = s.Register.All().Count;
+        var issued = s.Register.Issued().Count;
         var counted = issued > 0 ? $"Issued IDs ({issued})" : "Issued IDs";
         return new ToolsView(
             Open: open,
@@ -429,21 +466,34 @@ public sealed record Screen(
             RegisterButton: counted);
     }
 
-    private static RegisterView RegisterTool(Register register, HostPlatform platform)
+    private static RegisterView RegisterTool(Session s, HostPlatform platform)
     {
-        var all = register.All();
+        var register = s.Register;
+        var all = register.Issued();
+        var found = all.Where(s.IssuedFound).ToList();
         var listed = IssuedListed(platform);
         var shared = register.Shared;
         var signedIn = register.SignedIn;
         var waiting = register.WaitingForShared;
         var refused = register.Refused;
         return new RegisterView(
-            ExportEnabled: all.Count > 0,
+            ExportEnabled: register.All().Count > 0,
             // short; why the list matters is behind the panel's information mark
-            Note: all.Count > 0 ? "Latest cards issued on this computer." : "No cards issued yet.",
-            Key: string.Join("|", all.Take(listed).Select(e => e.Id + e.IssuedAt)) + all.Count,
-            Rows: all.Take(listed).Select(e => new IssuedRow(e.Id + (e.Replacement ? " (replacement)" : ""), e.IssuedOn, $"{e.Name} · {e.Title}")).ToList(),
-            More: all.Count > listed ? $"… and {all.Count - listed} more in the saved list." : "",
+            Note: all.Count == 0 ? "No cards issued yet."
+                : found.Count == 0 ? "No issued ID matches that. Try a last name or a number."
+                : register.IndexLoaded ? "Cards issued on every computer, latest first."
+                : "Latest cards issued on this computer.",
+            SearchShown: all.Count > 0, Search: s.IssuedSearch,
+            // which IDs are listed: the windows build the rows again only when it changes, and
+            // set a row's tick and whether its card is showing in place, so the focus stays on it
+            Key: string.Join("|", found.Take(listed).Select(e => e.Id + e.IssuedAt + e.Name + e.Title)) + found.Count,
+            Rows: found.Take(listed).Select(e => new IssuedRow(
+                e.Id + (e.Replacement ? " (replacement)" : ""), e.IssuedOn, $"{e.Name} · {e.Title}",
+                e.Id, e.Id == s.IssuedShown, s.IssuedTicked.Contains(e.Id),
+                Says: $"{e.Id}, {e.Name}, issued {e.IssuedOn}. " + (e.Id == s.IssuedShown ? "Its card is showing." : "Show its card."),
+                TickSays: $"Print {e.Name} again with the others ticked",
+                ShowTitle: e.Id == s.IssuedShown ? "Hide card" : "Show card")).ToList(),
+            More: found.Count > listed ? $"… and {found.Count - listed} more. Search by name or number to find them." : "",
             // who is signed in to the shared register on this computer
             Account: !shared ? "This copy of the app keeps its own list only."
                 : signedIn ? $"Signed in as {register.SignedInAs}."
@@ -457,7 +507,13 @@ public sealed record Screen(
             RefusedShown: refused.Count > 0,
             RefusedNote: refused.Count == 0 ? "" : string.Join("\n", refused.Select(r =>
                 $"{r.Card.Id} belongs to {r.Holder.Name}{(r.Holder.IssuedOn.Length > 0 ? $" (issued {r.Holder.IssuedOn})" : "")}. "
-                + $"The card made here for {r.Card.Name} is a duplicate: take it back, and make it again with a number that is free.")));
+                + $"The card made here for {r.Card.Name} is a duplicate: take it back, and make it again with a number that is free.")),
+            Preview: IssuedCard(s, all),
+            // counted as Session.ReprintTicked takes them: every ticked ID still in the register
+            ReprintTicked: ReprintTickedTitle(all.Count(e => s.IssuedTicked.Contains(e.Id))),
+            Correction: CorrectionBoxes(s),
+            IssuedSays: s.IssuedSays,
+            IssuedSaysTone: s.IssuedSaysTone);
     }
 
     /* ---- moving between steps ------------------------------------- */

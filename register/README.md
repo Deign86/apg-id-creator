@@ -54,6 +54,14 @@ keystone/apg/idreg/APG-2026-124/replacements/20261201T020000000Z
 
 **No photograph and no signature.** Neither ever leaves the computer.
 
+Two more are there only once an issued ID has been corrected, and never on
+a new document:
+
+| Field | What it says |
+| --- | --- |
+| `editedBy` | the account that last corrected it |
+| `editedAt` | when, ISO 8601, UTC |
+
 `kind` is for the attendance system, which keeps interns only: it is how
 a new intern can be added there from the register (not built yet, as of
 v2.0.4). The form asks it of every card and never guesses.
@@ -64,17 +72,18 @@ On the computer, in `%LOCALAPPDATA%\Alpha Premier\ID Maker\`:
 | --- | --- |
 | `register-signin.json` | this computer's sign-in, wrapped by Windows (DPAPI) so only the same Windows account on the same computer can open it. It holds the renewal token Firebase gave, never the password |
 | `register-outbox.json` | cards issued but not yet written to the register |
+| `register-outbox-unsent.json` | which of those are known never to have been sent, so they can be corrected or removed there without asking the register |
 | `register-refused.json` | cards the register refused because the number was already somebody else's |
 
 ## Why a number cannot be issued twice
 
-- **Each number is one document, and it is only ever created.** The app
-  asks Firestore to *create* `idreg/APG-2026-124`. If that document is
+- **Each number is one document, and issuing a card only ever creates
+  one.** The app asks Firestore to *create* `idreg/APG-2026-124`. If that document is
   already there, the create is refused. Two computers issuing the same
   number at the same moment cannot both succeed.
-- **The rules allow nothing else.** A member may read the register and
-  create a document, named by its own number and signed as themselves.
-  Nobody may change or delete one from an app, the CEO included.
+- **Nothing is written over by accident.** Correcting or removing an
+  issued ID is a request of its own (below), made only when somebody
+  presses **Edit** or **Remove** on that ID.
 - **A replacement card is the one exception, and is recorded as one**:
   a new document under the card it replaces, which stays as it was.
 - **When the app is told a number was taken**, it says so at once: the
@@ -84,6 +93,42 @@ On the computer, in `%LOCALAPPDATA%\Alpha Premier\ID Maker\`:
 The form's own check (the number box turning red) reads the register
 once and answers from memory, so it is fast. The create is the check
 that cannot be wrong.
+
+## Correcting or removing an issued ID
+
+An issued ID used to be final. **Issued IDs** now has **Edit** and
+**Remove** on the card shown.
+
+It lists every ID in the shared register once somebody is signed in, not
+only this computer's, and reads the register again each time it is opened.
+So an ID issued on another computer, or brought in with `migrate.mjs`, is
+found, corrected and printed again here too. Correcting one does not copy
+it to this computer's own list, the one **Save the list as CSV** writes out.
+
+- **Edit** changes the record, not the card in somebody's hand: **Print
+  again** makes a new card with what the record now says. What is typed is
+  held to the same rules as a new card.
+- **Another number** moves the document: the new number is created, the old
+  one deleted and its replacement cards moved with it, all in one commit or
+  not at all. A number somebody already has is refused, as it is when a
+  card is issued.
+- **Remove** deletes the document and its replacement cards, after asking.
+  The number is then free.
+- **Somebody else's change is never written over.** Each request is made on
+  the condition that the document is as it was when it was read
+  (`updateTime`). If it is not, nothing is written, and the app shows what
+  it says now.
+- **Nothing is queued.** Signed out, or with the register out of reach, an
+  ID in the register is not changed at all. A card still in the outbox that
+  was never sent is changed there, and is written with its new words. One
+  that may have got there (it was sent and the answer never came) is looked
+  for in the register first.
+- **A refusal is never taken for success.** Until the rules allow changes,
+  the register answers 403 and the app says that it does not take changes
+  yet, or that the account may not make them.
+- **A computer's own list** follows a change made on that computer. Another
+  computer that issued the card keeps its old words in its list until
+  **Edit** or **Remove** is pressed there: both read the register first.
 
 ## The rules
 
@@ -95,8 +140,8 @@ rules: `firestore.rules` in `Deign86/apg-keystone`, the `idreg` block
 npx -y firebase-tools@latest deploy --only firestore:rules --project apg-keystone
 ```
 
-The app sends exactly the fields in the table above. If the rules'
-`issuedId` function and that table ever disagree, every write is refused
+The app sends exactly the fields in the tables above. If the rules'
+`issuedId` function and those tables ever disagree, every write is refused
 and the cards wait in the outbox: change both together.
 
 ## How the app talks to it
@@ -111,8 +156,25 @@ Over HTTPS with `HttpClient`, with no Firebase package
 | Read the register | `GET firestore.googleapis.com/v1/projects/apg-keystone/databases/(default)/documents/keystone/apg/idreg`, 300 a page |
 | Issue a number | `POST …/idreg?documentId=APG-2026-124` (a create) |
 | Record a replacement | `POST …/idreg/APG-2026-124/replacements?documentId=<issue time>` |
+| Read one before changing it | `GET …/idreg/APG-2026-124`, and `GET …/idreg/APG-2026-124/replacements` when the number changes or it is removed |
+| Correct one, give it another number, or remove it | `POST …/documents:commit`, one commit |
 
-REST is enough: the app reads one list and creates documents. It needs
+What a change sends, which the rules check:
+
+- **The same number:** an update of the whole document (with its
+  `updateTime`). `id`, `year`, `seq`, `by`,
+  `byEmail`, `issuedAt` and `replacement` as they were (`byEmail` stays
+  away if it was not there), the words, `kind` added or changed but never
+  taken away, and `editedBy` (the account asking) and `editedAt`.
+- **Another number:** a create of the new document (`exists: false`) with
+  `by` and `byEmail` of the account asking and no `editedBy` or `editedAt`,
+  a delete of the old one (with its `updateTime`), and the same pair for
+  each replacement, whose `id`, `year` and `seq` follow the new number.
+- **Remove:** a delete of the document and of each replacement, each with
+  its `updateTime`.
+
+REST is enough: the app reads one list and writes one document, or one
+card's documents, at a time. It needs
 no live updates and no offline cache beyond its own outbox, which are
 what the Firebase SDK would add.
 
@@ -186,9 +248,51 @@ One-off, after the rules are deployed. Needs Node 18 or later.
 
 It asks for a Keystone email and password, prints how many numbers the
 new register holds before and after, and never changes a number that is
-already there. Run twice, it copies nothing twice. A later row for the
-same number goes under the first as a replacement.
+already there. Run twice, it copies nothing twice (but a card removed from
+the register since is copied in again if its row is still in the file). A later row for the
+same number goes under the first as a replacement. A row whose number the
+register already holds under another name is not copied: see *Given
+twice* below.
 
 Then archive the Apps Script deployment (*Deploy → Manage deployments →
 Archive*) so the old address stops working, and delete the `REGISTER_URL`
 repository secret, which nothing reads any more.
+
+## Copying one computer's own list in
+
+A copy of the app built without the two secrets (a developer's build, or
+one built before the secrets were added) has no shared register. It keeps
+every card it issues in its own list, `register.json` in
+`%LOCALAPPDATA%\Alpha Premier\ID Maker\`, checks numbers against that
+list only, and never sends a card
+anywhere, not even after a version with the register is installed over
+it. To bring those cards into the register:
+
+1. On that computer, open the ID Maker, click **Issued IDs**, then
+   **Save the list as CSV**. It suggests `apg-id-register-<date>.csv` in
+   Documents.
+2. Say which project, as in step 2 above.
+3. See what would be copied, then copy it:
+
+   ```bash
+   node register/migrate.mjs apg-id-register-2026-12-15.csv --dry-run
+   node register/migrate.mjs apg-id-register-2026-12-15.csv
+   ```
+
+Each card keeps who it is for (`kind`, intern or employee), which the
+attendance system reads. A replacement card goes under its first card when
+the register has that; when it does not (the first card was issued on
+another computer, or on the old sheet and not copied in), it is recorded
+as a card of its own, marked as a replacement.
+
+### Given twice
+
+That computer never checked its numbers against the register, so one of
+them may already be somebody else's. Such a row is not copied: the script
+says *NOT copied, the number is somebody else's*, lists each one under
+*given twice* with whose it is in the register, and ends with a failure.
+The register's card stays as it is. A person decides who keeps the
+number, and the other person is given a new card with a new number from
+the ID Maker. Names are compared ignoring case and spacing; any other
+difference (a middle initial, a misspelling) counts as somebody else, for
+a person to look at.

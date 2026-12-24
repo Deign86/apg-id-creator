@@ -23,6 +23,7 @@ Machines:
 10. [The pen tablet context](#10-the-pen-tablet-context)
 11. [Light or dark](#11-light-or-dark)
 12. [The sign-in to the shared register](#12-the-sign-in-to-the-shared-register)
+13. [Correcting or removing an issued ID](#13-correcting-or-removing-an-issued-id)
 
 Issues, ranked by what they could cost, are at the [end](#issues).
 
@@ -32,13 +33,19 @@ Issues, ranked by what they could cost, are at the [end](#issues).
 
 **Purpose.** Which of the five steps is open. **Code:** `IdMaker.Core/Session.cs`
 (`FurthestStep`, `GoStep`, `NextStep`, `ChipPressed`, `AddAnother`,
-`CancelAdding`, `RemoveFromQueue`, `ClearCard`).
+`CancelAdding`, `RemoveFromQueue`, `ClearCard`) and
+`IdMaker.Core/Reprint.cs` (`StartReprint`, `FillFrom`, `FillNext`,
+`SkipReprint`).
 
 **States.** `StepIndex` 0–4: Name, Job & number, Photo, Signature,
 Check. The employee number shares step 1 with the job title (it used to be
 a step of its own, which left a page nearly empty). On Check there are two sub-states the screen tells apart: a
 finished card on the form (`Ready()`), or a blank form with cards in
 `Queue` ("printing what is already queued").
+
+Alongside the step, an issued ID may be being printed again: `ReprintOf`
+is the issued ID the card on screen was filled from, and
+`ReprintsWaiting` the ones ticked with it that come after.
 
 **Invariants.**
 
@@ -49,6 +56,14 @@ finished card on the form (`Ready()`), or a blank form with cards in
   already made).
 - I3. On Check there is always something to print: `JobCards()` is not
   empty.
+- I4. `ReprintOf` is set only by filling the form from an issued ID, and
+  goes with the card (`ClearCard`). `ReprintsWaiting` empties only by
+  going through it, Stop adding, a new run, or a whole new ID. Nobody waits
+  twice, and nobody waits who is already in `Queue`.
+- I5. A card filled from an issued ID is a replacement only while its
+  number is still that ID's (`StillReprinting`). A number typed over it
+  makes a new card (`SetSeq` clears `Reissue`), and the line over the form
+  says so.
 
 | From | Event | Guard | To | Side effects | Code |
 | --- | --- | --- | --- | --- | --- |
@@ -58,8 +73,13 @@ finished card on the form (`Ready()`), or a blank form with cards in
 | any | chip i | i ≤ furthest | i | | `ChipPressed` |
 | any | chip i | i > furthest | furthest | refusal names the step in the way | `ChipPressed` |
 | n > 0 | Back | | n − 1 | | `Back` |
-| 4 | Add another ID | card finished | 0 | card moved to `Queue`; form cleared | `AddAnother` |
-| < 4 | Stop adding | queue not empty | 4 (forced) | form cleared, queue kept | `CancelAdding` |
+| 4 | Add another ID | card finished, nobody waiting | 0 | card moved to `Queue`; form cleared | `AddAnother` |
+| 4 | Go on to (name) | card finished, someone waiting | first unfinished step of theirs, normally 2 | card moved to `Queue`; form filled from the next issued ID | `AddAnother` → `FillNext` |
+| any | Print again (one, or the ticked) | someone not already queued | first unfinished step, normally 2 | card on screen put aside, queue kept; form filled from the register, `Reissue` on; the rest wait | `StartReprint` |
+| any | Skip to (name) | someone waiting | first unfinished step of theirs | form filled from the next | `SkipReprint` |
+| any | Leave this person out | nobody waiting, queue not empty | 4 (forced) | as Stop adding | `SkipReprint` → `CancelAdding` |
+| any | Stop printing this again | nobody waiting, nothing queued | 0 | form cleared | `SkipReprint` → `NewId` |
+| < 4 | Stop adding | queue not empty | 4 (forced) | form cleared, queue kept, nobody left waiting | `CancelAdding` |
 | 4 | Remove queued card | it was the last, and the form is blank | 0 | | `RemoveFromQueue` |
 | 4 | Start a new ID | print saved | 0 | form and queue cleared | `NewId` |
 | any | register answers late | the number is a duplicate | 1 | refusal about step 2 | `SettleDuplicate` |
@@ -95,7 +115,11 @@ queue of the print in progress.
 - I3. An answer is applied only to the number it was asked about
   (`_dupToken`).
 - I4. `Taken` blocks unless "Replacement card" is ticked; a number
-  already in this print's queue blocks regardless.
+  already in this print's queue blocks regardless, ticked or not
+  (`Problems`; test `A_number_waiting_in_this_print_is_never_passed_as_a_replacement`).
+  Before printing again it could only be ticked for a number already
+  issued; filling the form from an issued ID ticks it by itself, so the
+  rule is now written where it is decided.
 
 | From | Event | Guard | To | Side effects | Code |
 | --- | --- | --- | --- | --- | --- |
@@ -146,7 +170,9 @@ after `LoadIndex(force: true)`).
 | Reading | every page read | sign-in changed meanwhile | Unread | rows dropped | `LoadIndexCore` |
 | Reading | failure | | Unread | caller told "not read"; `LastProblem` says why | `LoadIndexCore` |
 | any | sign in, sign out, sign-in turned away | | Unread | sign-in version advanced | `SignInChanged` |
+| Reading | every page read | an issued ID was corrected or removed from here meanwhile | Reading | read again: the rows may be from before it | `LoadIndexCore` |
 | Read | card issued here | | Read | entry added, no re-read | `NoteShared` |
+| Read | issued ID corrected or removed here (machine 13) | | Read | entry changed, moved or taken out, no re-read | `Applied` |
 | Read | a card of ours refused | | Read | the number set to whoever holds it | `NoteRefused` |
 
 **Invalid states found.** `_index` holding rows read as a sign-in no
@@ -172,14 +198,21 @@ in the refused list until the operator has dealt with the card).
 - I1. A card that was issued and is not in the register is in the outbox
   or the refused list. It is never simply dropped.
 - I2. A card is in the outbox at most once.
-- I3. The app only ever *creates* a document. It has no request that
-  changes or removes one, and the register's rules allow none, so a
-  number's first card is never overwritten.
+- I3. Issuing a card only ever *creates* a document, so a number's first
+  card is never overwritten by another card. The requests that change or
+  remove one are machine 13's.
 - I4. A card is *Refused* only when the register was seen to hold that
   number for a different card. "Could not tell" is *Waiting*.
 - I5. A refused card is never sent again: it would be refused for ever.
 - I6. The same card sent twice is one card (same issue time, name and
-  account: the answer to the first send was lost).
+  account: the answer to the first send was lost). One that was corrected
+  in the register since is still the same card, whatever its name is now.
+- I7. A waiting card is marked *unsent* only while it is known never to
+  have reached the register. The mark is taken off, on disk, before the
+  card is sent, and put back only when the register refused it or the
+  request never left. A card with no mark may be there already.
+- I8. One writer at a time (`_writing`): cards are never sent while an
+  issued ID is being read, corrected or removed.
 
 | From | Event | Guard | To | Side effects | Code |
 | --- | --- | --- | --- | --- | --- |
@@ -312,6 +345,7 @@ buttons).
 | editing | Discard changes | | design | snapshot restored | `BtnTplCancel_Click` |
 | editing | Close, Escape, another tool | | that state | changes kept, as with Keep | `RenderTools` |
 | design | card started | | none | drawer closed | `RenderTools` |
+| register | Print again, or Print the ticked IDs again | someone to print | none | the form is where the work is now | `StartReprint` |
 
 **Checked and holding.** Closing the drawer by another route while
 editing does not strand the boxes on the card with the form disabled
@@ -514,6 +548,66 @@ readable sign-in on disk (I2; tests
 
 ---
 
+## 13. Correcting or removing an issued ID
+
+**Purpose.** Changing what an issued ID's record says, giving it another
+number, or taking it away, without losing what somebody else wrote and
+without this computer saying something the register was never told.
+**Code:** `IdMaker.Core/RegisterEdit.cs` (`ReadIssued`, `ChangeIssued`,
+`RemoveIssued`), `IdMaker.Core/Correction.cs` (`EditIssued`,
+`SaveCorrection`, `RemoveIssued`).
+
+**States of the drawer.** *Shown* (an issued ID's card), *Awaiting*
+(`IssuedBusy`), *Correcting* (`Correcting` set, the boxes open).
+
+**Where the record is, once read** (`HeldIn`). *Here* (no shared register,
+or it does not have this ID), *Waiting* (in the outbox, never sent),
+*Shared*, *SomebodyElses* (the number is another card's).
+
+**Invariants.**
+
+- I1. A *Shared* record is changed in the register first, and on this
+  computer only once the register said yes. Nothing is queued.
+- I2. Every change is conditional on the document being as it was read
+  (`updateTime`). If it is not, nothing is written.
+- I3. A new number is a create, in the same commit as the old one's
+  delete: both happen or neither does.
+- I4. A *Waiting* record is changed in the outbox with no request. A
+  waiting card without the unsent mark is looked for in the register
+  first (machine 4, I7), so a change never lands on a copy that is not
+  the one there.
+- I5. A refusal is never shown as success, and a lost answer is settled by
+  reading the document again. If that cannot be done, the operator is told
+  it is not known.
+- I6. A card in the print being made is not corrected or removed: its PDF
+  would say one thing and its record another.
+- I7. What is typed is held to the form's own rules: the boxes are a
+  `Session` of their own.
+
+| From | Event | Guard | To | Side effects | Code |
+| --- | --- | --- | --- | --- | --- |
+| Shown | Edit | in this print | Shown | reason shown | `ToChange` |
+| Shown | Edit | | Awaiting | the record is read | `EditIssued` |
+| Awaiting (Edit) | read | *Here*, *Waiting* or *Shared* | Correcting | boxes filled with what it says now | `OpenCorrection` |
+| Awaiting (Edit) | read | *SomebodyElses*, or it could not be read | Shown | reason shown | `EditIssued` |
+| Correcting | Cancel, or another card shown | | Shown | nothing changed | `PutAwayCorrection` |
+| Correcting | Save changes | a box is wrong | Correcting | cursor to it | `SaveCorrection` |
+| Correcting | Save changes | nothing differs | Shown | says so; no request | `SaveCorrection` |
+| Correcting | Save changes | | Awaiting | | `ChangeIssued` |
+| Awaiting (Save) | done | | Shown | list, index and outbox follow; says the printed card did not change | `Applied`, `Saved` |
+| Awaiting (Save) | changed by somebody since | | Correcting | read again; the boxes show what it says now | `ReadAgain` |
+| Awaiting (Save) | changed by somebody since | no longer there as this card | Shown | says so | `ReadAgain` |
+| Awaiting (Save) | the new number is taken | | Correcting | says whose it is | `ChangeIssued` |
+| Awaiting (Save) | refused, or out of reach | | Correcting | nothing changed; reason shown | `WhyNot`, `AfterSilence` |
+| Shown | Remove, and yes to the question | | Awaiting | read, then deleted if it says what was shown | `RemoveIssued` |
+| Awaiting (Remove) | done | | (list) | the number is free here too | `Applied` |
+| Awaiting (Remove) | refused, changed, or out of reach | | Shown | nothing removed; reason shown | `RemoveIssued` |
+
+**Invalid transitions prevented.** Pressing Save, Edit or Remove, showing
+another card or printing one again while *Awaiting* does nothing.
+
+---
+
 ## Issues
 
 Ranked by what each could cost. All were fixed with a test that fails
@@ -593,8 +687,9 @@ record of the first was gone.
 created. The second create is refused, the first card stands, and the
 second computer is told at once that its card is a duplicate and must
 not be handed out; the card stays listed until someone has dealt with
-it. The rules refuse any change or removal as well, so no other program
-signed in as a member can do what the script did. **Tests:**
+it. An issued ID can since be corrected (machine 13), but only by a
+request made for that, on the condition that the document is as it was
+read, and onto another number only by a create. **Tests:**
 `A_number_another_computer_took_first_is_refused_and_is_not_sent_again`,
 `The_form_says_a_refused_card_is_a_duplicate_and_must_not_be_handed_out`;
 in the Keystone repository, `e2e/cloud/id-register.e2e.ts`.

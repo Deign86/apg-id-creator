@@ -603,6 +603,244 @@ public class WindowTests
         Assert.False(File.Exists(Path.Combine(folder, "register-refused.json")));
     }
 
+    /// <summary>An ID issued on this computer before the window opens, as the register keeps it: words only.</summary>
+    private static RegisterEntry IssuedBefore(string folder, int seq, string last, string first, string title)
+    {
+        var parts = new NameParts(last, first, "", "");
+        var entry = RegisterEntry.Issue(DateTime.Now.Year, seq, Naming.ComposeName(parts), title, parts, title, "", PersonKind.Employee, false, DateTime.Now.AddMinutes(seq - 60));
+        new Register(new FileStore(folder)) { Project = null }.Record(entry);
+        return entry;
+    }
+
+    /// <summary>Add the photo and the signature again, and go on to the check.</summary>
+    private static async Task TakeAgain(MainWindow window)
+    {
+        await Ui.RunAsync(() => window.AcceptPhotoFile(Path.Combine(Files.RepoRoot, "assets", "example-cut-out.png")));
+        Ui.Run(() =>
+        {
+            Assert.True(window.Session.Photo is not null, window.Session.PhotoError);
+            Click(window.BtnNext);
+            window.AskForSignature = (_, _) => Session.ExampleSignature();
+            Click(window.BtnSign);
+            Click(window.BtnNext);
+            Assert.Equal(Session.LastStep, window.Session.StepIndex);
+        });
+    }
+
+    [Fact]
+    public async Task An_issued_id_shows_its_card_and_is_printed_again_with_a_new_photo_and_signature()
+    {
+        var folder = Files.TempFolder();
+        var ana = IssuedBefore(folder, 124, "Reyes", "Ana", "HR Associate");
+        var window = Ui.Run(() => Open(folder));
+        Ui.Settle();
+
+        Ui.Run(() =>
+        {
+            Click(window.RailRegister);
+            Assert.Equal(Visibility.Collapsed, window.IssuedPreviewPanel.Visibility);
+            var (_, row) = Assert.Single(window.IssuedRows);
+            Assert.Contains("Show its card", System.Windows.Automation.AutomationProperties.GetName(row));
+
+            // pressing the row shows its card: the words and the number, no photo or signature
+            Click(row);
+            Assert.Equal(Visibility.Visible, window.IssuedPreviewPanel.Visibility);
+            Assert.NotNull(window.IssuedPreviewImage.Source);
+            Assert.Equal($"{ana.Id} · Ana Reyes", window.IssuedPreviewHead.Text);
+            Assert.Contains("not kept", window.IssuedPreviewNote.Text);
+            Assert.Equal("Print again", window.BtnReprintShown.Content);
+            Assert.True(window.BtnReprintShown.IsEnabled);
+            Shoot(window, "issued-preview");
+
+            // printing it again fills the form and opens the photo
+            Click(window.BtnReprintShown);
+            Assert.Equal((int)Step.Photo, window.Session.StepIndex);
+            Assert.Equal(Visibility.Visible, window.ReprintBanner.Visibility);
+            Assert.Equal($"Printing {ana.Id} again, for Ana Reyes.", window.ReprintHead.Text);
+            Assert.Equal("The photo and signature are not kept, so take them again.", window.ReprintNote.Text);
+            Assert.Equal("Reyes", window.TxtLast.Text);
+            Assert.Equal("Ana", window.TxtFirst.Text);
+            Assert.Equal("124", window.TxtSeq.Text);
+            Assert.Equal(true, window.ChkReissue.IsChecked);
+            Assert.Null(window.Session.Photo);
+        });
+        await Until(() => window.Drawer.Visibility == Visibility.Collapsed, "the drawer to make way for the form");
+        Ui.Run(() => Shoot(window, "issued-print-again"));
+
+        await TakeAgain(window);
+        Ui.Run(() => Assert.Equal(ana.Id, window.SumNumber.Text));
+        var pdf = Path.Combine(folder, "again.pdf");
+        await Ui.RunAsync(() => window.SavePrint(pdf));
+        Ui.Run(() =>
+        {
+            Assert.Equal(Visibility.Visible, window.SavedStage.Visibility);
+            Assert.Equal(Visibility.Collapsed, window.ReprintBanner.Visibility);
+            // issued as a replacement for the same number
+            var issued = Assert.Single(new Register(new FileStore(folder)) { Project = null }.All());
+            Assert.Equal(ana.Id, issued.Id);
+            Assert.True(issued.Replacement);
+            window.Close();
+        });
+        Assert.True(File.Exists(pdf));
+    }
+
+    /// <summary>A computer signed in to the pretend register, with one ID issued on it that is in the register too, its card showing.</summary>
+    private static async Task<(MainWindow Window, FakeFirebase Firebase, RegisterEntry Card)> WithOneInTheRegister()
+    {
+        var folder = Files.TempFolder();
+        var firebase = new FakeFirebase();
+        var keeper = new FakeKeeper();
+        var ana = IssuedBefore(folder, 124, "Reyes", "Anna", "HR Associate");
+        var before = new Register(new FileStore(folder), firebase.Http, keeper) { Project = FakeFirebase.Project };
+        Assert.True((await before.SignIn(FakeFirebase.Email, FakeFirebase.Password)).Ok);
+        Assert.Equal(SharedOutcome.Sent, (await before.RecordShared(ana)).Outcome);
+        var window = Ui.Run(() => OpenShared(folder, firebase, keeper));
+        Ui.Settle();
+        Ui.Run(() =>
+        {
+            Click(window.RailRegister);
+            Click(Assert.Single(window.IssuedRows).Row);
+        });
+        return (window, firebase, ana);
+    }
+
+    [Fact]
+    public async Task An_issued_id_is_corrected_and_given_another_number_in_the_shared_register()
+    {
+        var (window, firebase, ana) = await WithOneInTheRegister();
+        Ui.Run(() =>
+        {
+            Assert.Equal(Visibility.Collapsed, window.CorrectionPanel.Visibility);
+            Click(window.BtnEditShown);
+        });
+        await Until(() => window.CorrectionPanel.Visibility == Visibility.Visible && window.CorrectionBoxes.IsEnabled, "the boxes to open");
+        Ui.Run(() =>
+        {
+            Assert.Equal("Reyes", window.TxtEditLast.Text);
+            Assert.Equal("Anna", window.TxtEditFirst.Text);
+            Assert.Equal("HR Associate", window.TxtEditTitle.Text);
+            Assert.Equal("124", window.TxtEditSeq.Text);
+            Assert.False(window.BtnReprintShown.IsEnabled);
+            Shoot(window, "issued-edit");
+
+            // what the form would refuse is refused here, beside the box
+            window.TxtEditFirst.Text = "";
+            Click(window.BtnCorrectionSave);
+            Assert.Equal(Session.Required, window.MsgEditFirst.Text);
+            Assert.Equal(Visibility.Visible, window.CorrectionPanel.Visibility);
+
+            window.TxtEditFirst.Text = "Ana";
+            window.TxtEditSeq.Text = "130";
+        });
+        // the register may still be being read for the first time: until it has been, the number is not known to be free
+        await Until(() => window.MsgEditSeq.Text.Length == 0, "the new number to be checked");
+        Ui.Run(() => Click(window.BtnCorrectionSave));
+        await Until(() => window.CorrectionPanel.Visibility == Visibility.Collapsed, "the changes to be saved");
+        var number = Naming.EmployeeId(ana.Year, 130);
+        Ui.Run(() =>
+        {
+            Assert.Equal($"{number} · Ana Reyes", window.IssuedPreviewHead.Text);
+            Assert.Contains("press Print again", window.IssuedSays.Text);
+            Assert.True(window.BtnReprintShown.IsEnabled);
+            Shoot(window, "issued-edited");
+            window.Close();
+        });
+        Assert.Equal(number, Assert.Single(firebase.Docs).Key);
+        Assert.Equal("Ana Reyes", firebase.Get(number)!.Name);
+    }
+
+    [Fact]
+    public async Task An_issued_id_is_removed_once_the_operator_has_said_yes()
+    {
+        var (window, firebase, ana) = await WithOneInTheRegister();
+        Ui.Run(() =>
+        {
+            var asked = "";
+            window.Confirm = (question, _) => { asked = question; return false; };
+            Click(window.BtnRemoveShown);
+            Assert.Contains($"Remove {ana.Id}, Anna Reyes", asked);
+            Assert.Contains("free", asked);
+            // no: it stays
+            Assert.Single(window.IssuedRows);
+            Assert.Single(firebase.Docs);
+            window.Confirm = (_, _) => true;
+            Click(window.BtnRemoveShown);
+        });
+        await Until(() => window.IssuedRows.Count == 0, "the ID to be removed");
+        Ui.Run(() =>
+        {
+            Assert.Equal(Visibility.Collapsed, window.IssuedPreviewPanel.Visibility);
+            Assert.Equal($"Removed. {ana.Id} is free again.", window.IssuedSays.Text);
+            window.Close();
+        });
+        Assert.Empty(firebase.Docs);
+    }
+
+    [Fact]
+    public async Task Ticked_issued_ids_are_printed_again_one_after_another_onto_one_sheet()
+    {
+        var folder = Files.TempFolder();
+        var ana = IssuedBefore(folder, 1, "Reyes", "Ana", "HR Associate");
+        var ben = IssuedBefore(folder, 2, "Cruz", "Ben", "IT Associate");
+        var cara = IssuedBefore(folder, 3, "Lim", "Cara", "Marketing Associate");
+        var window = Ui.Run(() => Open(folder));
+        Ui.Settle();
+
+        Ui.Run(() =>
+        {
+            Click(window.RailRegister);
+            Assert.Equal(Visibility.Collapsed, window.BtnReprintTicked.Visibility);
+            // newest first: Cara, Ben, Ana; Ben and Ana are ticked
+            foreach (var i in new[] { 1, 2 })
+            {
+                var tick = window.IssuedRows[i].Tick;
+                tick.IsChecked = true;
+                Click(tick);
+            }
+            Assert.Equal(Visibility.Visible, window.BtnReprintTicked.Visibility);
+            Assert.Equal("Print the 2 ticked IDs again", window.BtnReprintTicked.Content);
+            // the ticks stay where they were put: the rows are not built again under them
+            Assert.Equal(new bool?[] { false, true, true }, window.IssuedRows.Select(r => r.Tick.IsChecked));
+            Shoot(window, "issued-ticked");
+
+            Click(window.BtnReprintTicked);
+            Assert.Equal("Cruz", window.TxtLast.Text);
+            Assert.Equal($"Printing {ben.Id} again, for Ben Cruz.", window.ReprintHead.Text);
+            Assert.Contains("1 more after this one.", window.ReprintNote.Text);
+            Assert.Equal("Skip to Ana Reyes", window.BtnSkipReprint.Content);
+        });
+
+        await TakeAgain(window);
+        Ui.Run(() =>
+        {
+            // on the check, the button that adds another goes on to the next person, filled in
+            Assert.Equal("Go on to Ana Reyes", window.BtnAddAnother.Content);
+            Assert.Contains("1 more to print again", window.ReprintNote.Text);
+            Shoot(window, "issued-go-on");
+            Click(window.BtnAddAnother);
+            Assert.Equal("Reyes", window.TxtLast.Text);
+            Assert.Equal((int)Step.Photo, window.Session.StepIndex);
+            Assert.Equal("Leave this person out", window.BtnSkipReprint.Content);
+        });
+        await TakeAgain(window);
+        Ui.Run(() =>
+        {
+            Assert.Equal("Add another ID to this print", window.BtnAddAnother.Content);
+            Assert.Equal(new[] { ben.Id, ana.Id }, window.Session.JobCards().Select(c => c.Id));
+        });
+
+        var pdf = Path.Combine(folder, "both.pdf");
+        await Ui.RunAsync(() => window.SavePrint(pdf));
+        Ui.Run(() =>
+        {
+            var register = new Register(new FileStore(folder)) { Project = null };
+            Assert.True(register.Find(ana.Year, ana.Seq)!.Replacement);
+            Assert.True(register.Find(ben.Year, ben.Seq)!.Replacement);
+            Assert.False(register.Find(cara.Year, cara.Seq)!.Replacement);
+            window.Close();
+        });
+    }
+
     [Fact]
     public async Task A_card_can_be_made_from_start_to_saved_pdf()
     {
@@ -754,6 +992,108 @@ public class WindowTests
             Assert.Equal(Visibility.Collapsed, window.SavedStage.Visibility);
             Assert.Empty(new Register(new FileStore(folder)) { Project = null }.All());
             Assert.Single(window.Session.JobCards());                 // …and the card is still there to try again
+            window.Close();
+        });
+    }
+
+    /// <summary>A scan with tall loops, the kind that comes out small: dark ink on white, about twice as wide as tall.</summary>
+    private static RgbaImage TallLoops()
+    {
+        const int w = 680, h = 380;
+        var img = new RgbaImage(w, h);
+        var d = img.Data;
+        for (var i = 0; i < d.Length; i += 4) { d[i] = d[i + 1] = d[i + 2] = 255; d[i + 3] = 255; }
+        for (var t = 0.0; t <= 1; t += 0.0005)
+        {
+            double cx = 40 + t * 600, cy = 190 - Math.Sin(t * Math.PI * 6) * 150 * (0.55 + 0.45 * Math.Sin(t * Math.PI));
+            for (var dy = -5; dy <= 5; dy++)
+            {
+                for (var dx = -5; dx <= 5; dx++)
+                {
+                    if (dx * dx + dy * dy > 25) continue;
+                    // SAFETY: cx is 40..640 and cy 40..340 by the line above, so with dx and dy of 5 at most the pixel is on the picture
+                    int x = (int)cx + dx, y = (int)cy + dy, k = (y * w + x) * 4;
+                    d[k] = d[k + 1] = d[k + 2] = 17;
+                }
+            }
+        }
+        return img;
+    }
+
+    /// <summary>How many white pixels the preview shows in a strip of the card, in mm.</summary>
+    private static int WhiteIn(MainWindow window, double x0, double y0, double x1, double y1)
+    {
+        var bitmap = Assert.IsAssignableFrom<BitmapSource>(window.CardImage.Source);
+        var source = new FormatConvertedBitmap(bitmap, PixelFormats.Bgra32, null, 0);
+        var ppm = source.PixelWidth / CardConfig.CardWidthMm;
+        // SAFETY: the strip is inside the card (0..54 by 0..85.6 mm), so these are pixels of the preview
+        int left = (int)(x0 * ppm), top = (int)(y0 * ppm), width = (int)((x1 - x0) * ppm), height = (int)((y1 - y0) * ppm);
+        var px = new byte[width * height * 4];
+        source.CopyPixels(new Int32Rect(left, top, width, height), px, width * 4, 0);
+        var white = 0;
+        for (var i = 0; i < px.Length; i += 4) if (px[i] > 230 && px[i + 1] > 230 && px[i + 2] > 230) white++;
+        return white;
+    }
+
+    [Fact]
+    public async Task A_scanned_signature_that_comes_out_small_can_be_made_bigger_on_the_card()
+    {
+        var folder = Files.TempFolder();
+        var path = Path.Combine(folder, "tall-loops.png");
+        var window = Ui.Run(() => Open(folder));
+        Ui.Settle();
+        Ui.Run(() =>
+        {
+            ImageFiles.SavePng(CardRenderer.ToBitmap(TallLoops()), path);
+            window.TxtLast.Text = "Reyes";
+            window.TxtFirst.Text = "Ana";
+            window.Session.PickKind(PersonKind.Employee);
+            window.Session.PickRole1("HR Associate");
+            window.Session.SetSeq("7");
+            window.Session.GoStep((int)Step.Sign, force: true);
+            window.Render();
+            // no signature yet: nothing to size
+            Assert.Equal(Visibility.Collapsed, window.SigSizeRow.Visibility);
+        });
+
+        await Ui.RunAsync(() => window.AcceptSignatureFile(path));
+        // the strip under the signature box, above the employee number: empty at the fit
+        const double x0 = 35, x1 = 52, y0 = 75.2, y1 = 77.6;
+        Ui.Run(() =>
+        {
+            Assert.IsType<ScannedSignature>(window.Session.Signature);
+            Assert.Equal(Visibility.Visible, window.SigSizeRow.Visibility);
+            Assert.Equal("100 %", window.SigSizeOut.Text.Replace(' ', ' '));
+            Assert.False(window.BtnSigSizeReset.IsEnabled);
+            Assert.Equal(0, WhiteIn(window, x0, y0, x1, y1));
+
+            // the slider: as far as it goes, which is as far as the card has room for
+            Assert.Equal(window.Session.SignatureLargest * 100, window.SldSigSize.Maximum, 9);
+            window.SldSigSize.Value = window.SldSigSize.Maximum;
+            Assert.Equal(window.Session.SignatureLargest, window.Session.SignatureSize);
+            Assert.InRange(window.Session.SignatureSize, 1.5, 1.56);
+            Assert.True(window.BtnSigSizeReset.IsEnabled);
+            Assert.True(WhiteIn(window, x0, y0, x1, y1) > 50, "made bigger, the signature reaches down towards the number");
+            Assert.Equal(window.Session.SignatureSize, window.Session.CardData().SignatureSize);
+            Shoot(window, "step-4-signature-size");
+
+            // the wheel over the card: down is smaller, a tenth at a time
+            window.CardSurface.RaiseEvent(new MouseWheelEventArgs(Mouse.PrimaryDevice, 0, -120) { RoutedEvent = UIElement.MouseWheelEvent });
+            Assert.Equal(Math.Round(window.Session.SignatureLargest - 0.1, 2), window.Session.SignatureSize, 9);
+            Assert.Equal(window.Session.SignatureSize * 100, window.SldSigSize.Value, 6);
+
+            // Fit the box puts it back
+            Click(window.BtnSigSizeReset);
+            Assert.Equal(1, window.Session.SignatureSize);
+            Assert.Equal(0, WhiteIn(window, x0, y0, x1, y1));
+            Assert.False(window.BtnSigSizeReset.IsEnabled);
+
+            // on another step the wheel leaves the signature alone
+            window.SldSigSize.Value = 120;
+            window.Session.GoStep((int)Step.Name, force: true);
+            window.Render();
+            window.CardSurface.RaiseEvent(new MouseWheelEventArgs(Mouse.PrimaryDevice, 0, 120) { RoutedEvent = UIElement.MouseWheelEvent });
+            Assert.Equal(1.2, window.Session.SignatureSize, 9);
             window.Close();
         });
     }

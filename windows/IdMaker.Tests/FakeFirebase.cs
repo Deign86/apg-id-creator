@@ -48,7 +48,8 @@ internal sealed class FakeKeeper : ISecretKeeper
 /// A Firebase project that exists only in memory: sign-in, renewing a
 /// sign-in, and the register's list in Firestore, answering the same
 /// requests with the same shapes and refusals as the real services, and
-/// holding to the register's rules (members only; create, never change).
+/// holding to the register's rules (members only; a card is created as whoever
+/// asks, corrected with its number and issuer as they were, or removed).
 /// </summary>
 internal sealed class FakeFirebase
 {
@@ -75,17 +76,24 @@ internal sealed class FakeFirebase
     /// rules, 403 when the rules (which allow no change) answer first. The app must take either.
     /// </summary>
     public HttpStatusCode AlreadyThere { get; set; } = HttpStatusCode.Conflict;
+    /// <summary>The rules take changes to issued IDs. False is the rules as they were before: create and nothing else.</summary>
+    public bool TakesChanges { get; set; } = true;
+    /// <summary>Writes wait for this before they are made.</summary>
+    public Task? WriteGate { get; set; }
     /// <summary>A write is made, but its answer is lost on the way back.</summary>
     public bool LoseNextAnswer { get; set; }
     public int SignIns { get; private set; }
     public int Renewals { get; private set; }
     public int Lists { get; private set; }
     public int Creates { get; private set; }
+    /// <summary>The body of the last commit.</summary>
+    public string LastChange { get; private set; } = "";
     public FakeHttp Http { get; }
     public List<string> Requests => Http.Requests;
 
     private readonly Dictionary<string, string> _passes = new();        // id token -> uid
     private readonly Dictionary<string, string> _renewals = new();      // refresh token -> uid
+    private readonly Dictionary<string, (JsonObject Fields, string At)> _written = new();
     private int _n;
 
     public FakeFirebase() { Http = new FakeHttp(Answer); }
@@ -105,6 +113,73 @@ internal sealed class FakeFirebase
         ["name"] = S(e.Name), ["title"] = S(e.Title), ["issuedAt"] = S(e.IssuedAt), ["replacement"] = new JsonObject { ["booleanValue"] = e.Replacement },
         ["by"] = S(by),
     };
+
+    /// <summary>When a document was last written. A test that puts another in its place has written it too.</summary>
+    public string UpdateTime(string path)
+    {
+        if (!_written.TryGetValue(path, out var w) || !ReferenceEquals(w.Fields, Docs[path])) _written[path] = w = (Docs[path], $"2026-12-01T00:00:00.{++_n:000000}Z");
+        return w.At;
+    }
+
+    private JsonObject Doc(string path) => new() { ["name"] = Name(path), ["fields"] = Docs[path].DeepClone(), ["updateTime"] = UpdateTime(path) };
+
+    private static string Name(string doc) => $"projects/{Project.ProjectId}/databases/(default)/documents/keystone/{Project.Company}/idreg/{doc}";
+
+    private static HttpResponseMessage Denied() => Error(HttpStatusCode.Forbidden, "Missing or insufficient permissions.", "PERMISSION_DENIED");
+
+    // the rules for a new card: signed as whoever asks, under its own number, and not said to be corrected
+    private static bool MayCreate(string path, JsonObject f, string who) =>
+        V(f, "by") == who && V(f, "id") == path.Split('/')[0] && !f.ContainsKey("editedBy") && !f.ContainsKey("editedAt");
+
+    // the rules for a corrected one: whose it is, when it was issued and who issued it stay, and it says who corrected it
+    private static bool MayCorrect(JsonObject was, JsonObject f, string who) =>
+        new[] { "id", "year", "seq", "by", "byEmail", "issuedAt", "replacement" }.All(k => JsonNode.DeepEquals(was[k], f[k]))
+        && !(was.ContainsKey("kind") && !f.ContainsKey("kind")) && V(f, "editedBy") == who && V(f, "editedAt").EndsWith('Z');
+
+    private HttpResponseMessage Commit(string body, string who)
+    {
+        // SAFETY: the client always sends its writes as a list; a test that does not is wrong and should fail here.
+        var writes = (JsonArray)JsonNode.Parse(body)!["writes"]!;
+        var prefix = Name("");
+        var after = new Dictionary<string, JsonObject?>();
+        foreach (var write in writes)
+        {
+            var path = (write!["delete"] ?? write["update"]!["name"])!.ToString()[prefix.Length..];
+            var there = Docs.ContainsKey(path);
+            if (!TakesChanges) return Denied();
+            if (write["delete"] is not null)
+            {
+                if (!there) return Error(HttpStatusCode.NotFound, "No document to update: " + Name(path), "NOT_FOUND");
+                if (write["currentDocument"]?["updateTime"]?.ToString() != UpdateTime(path)) return Stale();
+                after[path] = null;
+                continue;
+            }
+            if (write["currentDocument"]?["updateTime"]?.ToString() is { } asRead)
+            {
+                // SAFETY: as below.
+                var corrected = (JsonObject)write["update"]!["fields"]!.DeepClone();
+                // a document that has gone would be created by this, and the rules take no new card that says it was corrected
+                if (!there || !MayCorrect(Docs[path], corrected, who)) return Denied();
+                if (asRead != UpdateTime(path)) return Stale();
+                after[path] = corrected;
+                continue;
+            }
+            if (write["currentDocument"]?["exists"]?.ToString() != "false") return Denied();
+            if (there) return AlreadyThere == HttpStatusCode.Conflict ? Error(HttpStatusCode.Conflict, "Document already exists: " + Name(path), "ALREADY_EXISTS") : Denied();
+            // SAFETY: DeepClone of a JsonObject is a JsonObject, and a document always has its fields.
+            var fields = (JsonObject)write["update"]!["fields"]!.DeepClone();
+            if (!MayCreate(path, fields, who)) return Denied();
+            after[path] = fields;
+        }
+        foreach (var (path, fields) in after)
+        {
+            if (fields is null) Docs.Remove(path); else Docs[path] = fields;
+        }
+        return FakeHttp.Json("{\"writeResults\":[],\"commitTime\":\"2026-12-01T00:00:00Z\"}");
+    }
+
+    private static HttpResponseMessage Stale() =>
+        Error(HttpStatusCode.BadRequest, "the stored version does not match the required base version", "FAILED_PRECONDITION");
 
     private static JsonObject S(string v) => new() { ["stringValue"] = v };
     private static string V(JsonObject f, string name) =>
@@ -126,7 +201,7 @@ internal sealed class FakeFirebase
 
     private async Task<HttpResponseMessage> Answer(HttpRequestMessage request, string body)
     {
-        if (Offline) throw new HttpRequestException("no route to host");
+        if (Offline) throw new HttpRequestException(HttpRequestError.ConnectionError, "no route to host");
         // SAFETY: HttpClient never sends a request without an address.
         var uri = request.RequestUri!;
         var query = Query(uri);
@@ -160,42 +235,51 @@ internal sealed class FakeFirebase
         if (Failing is { } failing) return new HttpResponseMessage(failing);
         var root = $"/v1/projects/{Project.ProjectId}/databases/(default)/documents/keystone/{Project.Company}/idreg";
         var path = Uri.UnescapeDataString(uri.AbsolutePath);
-        if (!path.StartsWith(root, StringComparison.Ordinal)) return Error(HttpStatusCode.Forbidden, "Missing or insufficient permissions.", "PERMISSION_DENIED");
+        var commit = path == $"/v1/projects/{Project.ProjectId}/databases/(default)/documents:commit";
+        if (!commit && !path.StartsWith(root, StringComparison.Ordinal)) return Error(HttpStatusCode.Forbidden, "Missing or insufficient permissions.", "PERMISSION_DENIED");
         var bearer = request.Headers.Authorization is { Scheme: "Bearer", Parameter: { } p } ? p : "";
         if (!_passes.TryGetValue(bearer, out var who)) return Error(HttpStatusCode.Unauthorized, "Request had invalid authentication credentials.", "UNAUTHENTICATED");
         if (!Accounts.Values.Any(a => a.Uid == who && a.Member)) return Error(HttpStatusCode.Forbidden, "Missing or insufficient permissions.", "PERMISSION_DENIED");
-        var rest = path[root.Length..].Trim('/');
-        string Name(string doc) => $"projects/{Project.ProjectId}/databases/(default)/documents/keystone/{Project.Company}/idreg/{doc}";
-
-        if (request.Method == HttpMethod.Get && rest.Length == 0)
+        if (request.Method != HttpMethod.Get && WriteGate is { } writes) await writes;
+        if (commit)
         {
-            Lists++;
-            if (ListGate is { } gate) await gate;
+            LastChange = body;
+            var done = Commit(body, who);
+            if (done.IsSuccessStatusCode && LoseNextAnswer) { LoseNextAnswer = false; throw new HttpRequestException("connection reset"); }
+            return done;
+        }
+        var rest = path[root.Length..].Trim('/');
+
+        // a list: the register itself, or one card's replacements
+        if (request.Method == HttpMethod.Get && (rest.Length == 0 || rest.EndsWith("/replacements", StringComparison.Ordinal)))
+        {
+            if (rest.Length == 0) Lists++;
+            if (rest.Length == 0 && ListGate is { } gate) await gate;
             var size = int.TryParse(query.GetValueOrDefault("pageSize"), out var n) ? n : 300;
             var from = int.TryParse(query.GetValueOrDefault("pageToken"), out var t) ? t : 0;
-            var top = Docs.Where(d => !d.Key.Contains('/')).ToList();
+            var top = Docs.Where(d => rest.Length == 0 ? !d.Key.Contains('/') : d.Key.StartsWith(rest + "/", StringComparison.Ordinal)).ToList();
             var answer = new JsonObject();
             var page = top.Skip(from).Take(size).ToList();
-            if (page.Count > 0) answer["documents"] = new JsonArray(page.Select(d => (JsonNode)new JsonObject { ["name"] = Name(d.Key), ["fields"] = d.Value.DeepClone() }).ToArray());
+            if (page.Count > 0) answer["documents"] = new JsonArray(page.Select(d => (JsonNode)Doc(d.Key)).ToArray());
             if (from + size < top.Count) answer["nextPageToken"] = (from + size).ToString();
             return FakeHttp.Json(answer.ToJsonString());
         }
 
         if (request.Method == HttpMethod.Get)
         {
-            return Docs.TryGetValue(rest, out var found)
-                ? FakeHttp.Json(new JsonObject { ["name"] = Name(rest), ["fields"] = found.DeepClone() }.ToJsonString())
+            return Docs.ContainsKey(rest)
+                ? FakeHttp.Json(Doc(rest).ToJsonString())
                 : Error(HttpStatusCode.NotFound, "Document not found.", "NOT_FOUND");
         }
 
-        // the rules: a card is created, as the account asking, and never changed or removed
+        // the rules: a card is created as the account asking; every other way of writing is refused
         if (request.Method != HttpMethod.Post) return Error(HttpStatusCode.Forbidden, "Missing or insufficient permissions.", "PERMISSION_DENIED");
         Creates++;
         var id = query.GetValueOrDefault("documentId") ?? "";
         var key = rest.Length == 0 ? id : $"{rest}/{id}";
         // SAFETY: the client always sends a document with its fields; a test that does not is wrong and should fail here.
         var fields = (JsonObject)JsonNode.Parse(body)!["fields"]!;
-        if (id.Length == 0 || V(fields, "by") != who) return Error(HttpStatusCode.Forbidden, "Missing or insufficient permissions.", "PERMISSION_DENIED");
+        if (id.Length == 0 || V(fields, "by") != who || fields.ContainsKey("editedBy") || fields.ContainsKey("editedAt")) return Error(HttpStatusCode.Forbidden, "Missing or insufficient permissions.", "PERMISSION_DENIED");
         if (Docs.ContainsKey(key))
         {
             return AlreadyThere == HttpStatusCode.Conflict

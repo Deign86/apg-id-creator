@@ -130,21 +130,27 @@
                                     <Button Style="{StaticResource Button.Info}"
                                             ToolTip="Every card you save is listed here and also written to the shared register, which is what the duplicate check reads." />
                                 </StackPanel>
+                                <StackPanel x:Name="RegisterSearch" Margin="0,0,0,12" Visibility="Collapsed">
+                                    <TextBlock x:Name="LblIssuedSearch" Text="Find an ID by name or number" Style="{StaticResource Text.Label}" />
+                                    <TextBox x:Name="TxtIssuedSearch" Style="{StaticResource Input}" MaxLength="60" TextChanged="IssuedSearch_TextChanged" AutomationProperties.LabeledBy="{Binding ElementName=LblIssuedSearch}" />
+                                </StackPanel>
                                 <!--
-                                  A table on the gold wash, like the Batch list: the number with the day it
-                                  was issued under it, then the name with the position under it. Two columns,
-                                  so a name has the room to sit on one line.
+                                  A table on the gold wash, like the Batch list: a tick to print it again
+                                  with others, the number with the day it was issued under it, then the name
+                                  with the position under it. Pressing a row shows its card under the table.
                                 -->
                                 <Grid x:Name="RegisterTable" Visibility="Collapsed">
                                     <Border Style="{StaticResource Panel.GoldWash}" />
                                     <StackPanel Margin="14,10,14,4">
+                                        <!-- the columns line up with the rows' (RenderRegister): the tick's 30, the row's 4 of padding, then 120 for the number -->
                                         <Grid x:Name="RegisterHead" Margin="0,0,0,4">
                                             <Grid.ColumnDefinitions>
-                                                <ColumnDefinition Width="128" />
+                                                <ColumnDefinition Width="34" />
+                                                <ColumnDefinition Width="120" />
                                                 <ColumnDefinition Width="*" />
                                             </Grid.ColumnDefinitions>
-                                            <TextBlock Grid.Column="0" Text="ID no. · issued" Style="{StaticResource Text.Kicker}" />
-                                            <TextBlock Grid.Column="1" Text="Name and position" Style="{StaticResource Text.Kicker}" />
+                                            <TextBlock Grid.Column="1" Text="ID no. · issued" Style="{StaticResource Text.Kicker}" />
+                                            <TextBlock Grid.Column="2" Text="Name and job" Style="{StaticResource Text.Kicker}" />
                                         </Grid>
                                         <!-- the latest three; opened, all of them, in a box that scrolls so the panel never grows on and on -->
                                         <!-- opened, the scroll bar (10 wide) sits in the box's right padding, so the names keep their width (RenderRegister) -->
@@ -154,6 +160,73 @@
                                         <Button x:Name="BtnRegisterFold" Style="{StaticResource Button.Link}" Click="BtnRegisterFold_Click" Margin="-8,0,0,6" Visibility="Collapsed" />
                                     </StackPanel>
                                 </Grid>
+                                <!-- the ticked ones, printed again one after another onto one sheet (Session.ReprintTicked) -->
+                                <Button x:Name="BtnReprintTicked" Style="{StaticResource Button.Strong}" Click="BtnReprintTicked_Click" HorizontalAlignment="Left" Margin="0,12,0,0" Visibility="Collapsed" />
+                                <!--
+                                  The card of the row pressed, as the register knows it: the name, the
+                                  job, the number and its QR. The photo and signature are not kept, so
+                                  their places are empty; they are taken again to print it.
+                                -->
+                                <StackPanel x:Name="IssuedPreviewPanel" Margin="0,16,0,0" Visibility="Collapsed">
+                                    <TextBlock x:Name="IssuedPreviewHead" Style="{StaticResource Text.Label}" />
+                                    <Border HorizontalAlignment="Left" BorderBrush="{DynamicResource Color.CardEdge}" BorderThickness="1" Margin="0,6,0,0">
+                                        <Image x:Name="IssuedPreviewImage" Width="180" Stretch="Uniform" />
+                                    </Border>
+                                    <TextBlock x:Name="IssuedPreviewNote" Style="{StaticResource Text.Note}" Margin="0,8,0,0" />
+                                    <Button x:Name="BtnReprintShown" Style="{StaticResource Button.Strong}" Click="BtnReprintShown_Click" HorizontalAlignment="Left" Margin="0,10,0,0" />
+                                    <!-- the record, not the printed card: Print again makes a new card with what it says now -->
+                                    <WrapPanel x:Name="IssuedChangeActions" Margin="0,8,0,0">
+                                        <Button x:Name="BtnEditShown" Style="{StaticResource Button.Ghost}" Click="BtnEditShown_Click" Margin="0,0,8,0" />
+                                        <Button x:Name="BtnRemoveShown" Style="{StaticResource Button.Ghost}" Click="BtnRemoveShown_Click" />
+                                    </WrapPanel>
+                                    <TextBlock x:Name="IssuedPreviewMsg" Style="{StaticResource Text.Note}" Margin="0,6,0,0" Visibility="Collapsed" />
+                                    <!-- the boxes the issued ID is corrected in: what each says and refuses is Core's (Correction.cs) -->
+                                    <StackPanel x:Name="CorrectionPanel" Margin="0,16,0,0" Visibility="Collapsed">
+                                        <TextBlock x:Name="CorrectionHead" Style="{StaticResource Text.Title}" Margin="0,0,0,8" />
+                                        <TextBlock x:Name="CorrectionNote" Style="{StaticResource Text.Note}" Margin="0,0,0,12" Visibility="Collapsed" />
+                                        <StackPanel x:Name="CorrectionBoxes">
+                                            <TextBlock x:Name="LblEditLast" Text="Last name" Style="{StaticResource Text.Label}" />
+                                            <TextBox x:Name="TxtEditLast" Style="{StaticResource Input}" MaxLength="40" Tag="Last" TextChanged="Correction_TextChanged" LostFocus="Correction_LostFocus" AutomationProperties.LabeledBy="{Binding ElementName=LblEditLast}" />
+                                            <TextBlock x:Name="MsgEditLast" Style="{StaticResource Text.Error}" Margin="0,4,0,8" MinHeight="4" />
+                                            <TextBlock x:Name="LblEditFirst" Text="First name" Style="{StaticResource Text.Label}" />
+                                            <TextBox x:Name="TxtEditFirst" Style="{StaticResource Input}" MaxLength="40" Tag="First" TextChanged="Correction_TextChanged" LostFocus="Correction_LostFocus" AutomationProperties.LabeledBy="{Binding ElementName=LblEditFirst}" />
+                                            <TextBlock x:Name="MsgEditFirst" Style="{StaticResource Text.Error}" Margin="0,4,0,8" MinHeight="4" />
+                                            <TextBlock x:Name="LblEditMiddle" Text="Middle name" Style="{StaticResource Text.Label}" />
+                                            <TextBox x:Name="TxtEditMiddle" Style="{StaticResource Input}" MaxLength="40" Tag="Middle" TextChanged="Correction_TextChanged" LostFocus="Correction_LostFocus" AutomationProperties.LabeledBy="{Binding ElementName=LblEditMiddle}" />
+                                            <TextBlock x:Name="MsgEditMiddle" Style="{StaticResource Text.Error}" Margin="0,4,0,8" MinHeight="4" />
+                                            <TextBlock x:Name="LblEditSuffix" Text="Suffix (Jr., III)" Style="{StaticResource Text.Label}" />
+                                            <TextBox x:Name="TxtEditSuffix" Style="{StaticResource Input}" MaxLength="10" Tag="Suffix" TextChanged="Correction_TextChanged" LostFocus="Correction_LostFocus" AutomationProperties.LabeledBy="{Binding ElementName=LblEditSuffix}" />
+                                            <TextBlock x:Name="MsgEditSuffix" Style="{StaticResource Text.Error}" Margin="0,4,0,8" MinHeight="4" />
+                                            <TextBlock x:Name="LblEditKind" Text="This ID is for" Style="{StaticResource Text.Label}" />
+                                            <ComboBox x:Name="CmbEditKind" Style="{StaticResource Select}" Width="200" HorizontalAlignment="Left" SelectionChanged="CmbEditKind_Changed" AutomationProperties.LabeledBy="{Binding ElementName=LblEditKind}">
+                                                <ComboBoxItem Content="An employee" Tag="employee" />
+                                                <ComboBoxItem Content="An intern" Tag="intern" />
+                                            </ComboBox>
+                                            <TextBlock x:Name="MsgEditKind" Style="{StaticResource Text.Error}" Margin="0,4,0,8" MinHeight="4" />
+                                            <TextBlock x:Name="LblEditTitle" Text="Job position" Style="{StaticResource Text.Label}" />
+                                            <TextBox x:Name="TxtEditTitle" Style="{StaticResource Input}" MaxLength="60" Tag="Title" TextChanged="Correction_TextChanged" LostFocus="Correction_LostFocus" AutomationProperties.LabeledBy="{Binding ElementName=LblEditTitle}" />
+                                            <TextBlock x:Name="MsgEditTitle" Style="{StaticResource Text.Error}" Margin="0,4,0,8" MinHeight="4" />
+                                            <TextBlock x:Name="LblEditTitle2" Text="Second position (if any)" Style="{StaticResource Text.Label}" />
+                                            <TextBox x:Name="TxtEditTitle2" Style="{StaticResource Input}" MaxLength="60" Tag="Title2" TextChanged="Correction_TextChanged" LostFocus="Correction_LostFocus" AutomationProperties.LabeledBy="{Binding ElementName=LblEditTitle2}" />
+                                            <TextBlock x:Name="MsgEditTitle2" Style="{StaticResource Text.Error}" Margin="0,4,0,8" MinHeight="4" />
+                                            <TextBlock x:Name="LblEditNumber" Text="Employee number" Style="{StaticResource Text.Label}" />
+                                            <StackPanel Orientation="Horizontal">
+                                                <TextBlock x:Name="EditSeqPrefix" FontSize="16" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,8,0" />
+                                                <ComboBox x:Name="CmbEditYear" Style="{StaticResource Select}" Width="96" SelectionChanged="CmbEditYear_Changed" AutomationProperties.Name="Year of the employee number" />
+                                                <TextBlock Text="-" FontSize="16" FontWeight="SemiBold" VerticalAlignment="Center" Margin="8,0" />
+                                                <TextBox x:Name="TxtEditSeq" Style="{StaticResource Input}" Width="90" MaxLength="4" Tag="Seq" TextChanged="Correction_TextChanged" LostFocus="Correction_LostFocus" AutomationProperties.LabeledBy="{Binding ElementName=LblEditNumber}" />
+                                            </StackPanel>
+                                            <TextBlock x:Name="MsgEditSeq" Style="{StaticResource Text.Error}" Margin="0,4,0,8" MinHeight="4" />
+                                            <TextBlock x:Name="MsgEditFit" Style="{StaticResource Text.Error}" Margin="0,0,0,8" Visibility="Collapsed" />
+                                        </StackPanel>
+                                        <WrapPanel>
+                                            <Button x:Name="BtnCorrectionSave" Style="{StaticResource Button.Strong}" Click="BtnCorrectionSave_Click" Margin="0,0,8,0" />
+                                            <Button x:Name="BtnCorrectionCancel" Style="{StaticResource Button.Ghost}" Click="BtnCorrectionCancel_Click" />
+                                        </WrapPanel>
+                                    </StackPanel>
+                                </StackPanel>
+                                <!-- what became of an edit or a removal: outside the card's panel, as a removed card has none -->
+                                <TextBlock x:Name="IssuedSays" Style="{StaticResource Text.Note}" Margin="0,12,0,0" AutomationProperties.LiveSetting="Assertive" Visibility="Collapsed" />
                                 <WrapPanel Margin="0,12,0,0">
                                     <Button x:Name="BtnRegisterCsv" Style="{StaticResource Button.Ghost}" Content="Save the list as CSV" Click="BtnRegisterCsv_Click" Margin="0,0,8,8" />
                                     <Button x:Name="BtnRegisterImport" Style="{StaticResource Button.Ghost}" Content="Bring in a saved list" Click="BtnRegisterImport_Click" Margin="0,0,8,8" />
@@ -455,6 +528,16 @@
                     <!-- the five steps, one row, equal widths (MainWindow.BuildStepChips), so the bar ends on the form's right edge -->
                     <Grid x:Name="StepsBar" DockPanel.Dock="Top" Margin="0,0,-4,16" />
 
+                    <!-- while an issued ID is printed again: whose card it is, what to take again, who is next (Screen.ReprintLine) -->
+                    <Grid x:Name="ReprintBanner" DockPanel.Dock="Top" Margin="0,0,0,12" Visibility="Collapsed">
+                        <Border Style="{StaticResource Panel.GoldWash}" />
+                        <StackPanel Margin="14,10,14,4">
+                            <TextBlock x:Name="ReprintHead" Style="{StaticResource Text.Body}" FontWeight="SemiBold" AutomationProperties.LiveSetting="Polite" />
+                            <TextBlock x:Name="ReprintNote" Style="{StaticResource Text.Note}" Margin="0,2,0,0" />
+                            <Button x:Name="BtnSkipReprint" Style="{StaticResource Button.Link}" Click="BtnSkipReprint_Click" Margin="-8,2,0,0" />
+                        </StackPanel>
+                    </Grid>
+
                     <!--
                       The way forward stays put under the step: Back at the left edge, the
                       one gold button at the right. On the check step the gold button is
@@ -680,6 +763,20 @@
                                             AutomationProperties.Name="Use a scanned signature instead" />
                                     <Button x:Name="BtnClearSig" Style="{StaticResource Button.Ghost}" Content="Clear" Click="BtnClearSig_Click" Margin="0,0,8,8" />
                                 </WrapPanel>
+                                <!-- with a signature: its size on the card. A scan with tall loops comes out small. -->
+                                <StackPanel x:Name="SigSizeRow" Margin="0,4,0,12" Visibility="Collapsed">
+                                    <StackPanel Orientation="Horizontal">
+                                        <TextBlock x:Name="LblSigSize" Text="Size on the card" Style="{StaticResource Text.Label}" VerticalAlignment="Center" />
+                                        <Button Style="{StaticResource Button.Info}" ToolTip="You can also turn the mouse wheel over the card. It stays clear of the job title and the employee number." />
+                                    </StackPanel>
+                                    <DockPanel>
+                                        <Button x:Name="BtnSigSizeReset" DockPanel.Dock="Right" Style="{StaticResource Button.Link}" Content="Fit the box" Click="BtnSigSizeReset_Click"
+                                                Margin="12,0,0,0" VerticalAlignment="Center" AutomationProperties.Name="Put the signature back to the size that fits its box" />
+                                        <TextBlock x:Name="SigSizeOut" DockPanel.Dock="Right" Style="{StaticResource Text.Body}" Width="56" TextAlignment="Right" VerticalAlignment="Center" />
+                                        <Slider x:Name="SldSigSize" Minimum="50" Maximum="150" SmallChange="5" LargeChange="10" Value="100"
+                                                VerticalAlignment="Center" ValueChanged="SldSigSize_Changed" AutomationProperties.LabeledBy="{Binding ElementName=LblSigSize}" />
+                                    </DockPanel>
+                                </StackPanel>
                                 <TextBlock x:Name="SigHelp" Style="{StaticResource Text.Note}" />
                                 <TextBlock x:Name="SigMsg" Style="{StaticResource Text.Error}" Margin="0,6,0,0" Visibility="Collapsed" />
                                 <TextBlock x:Name="TabletNote" Style="{StaticResource Text.Note}" Margin="0,12,0,0" />

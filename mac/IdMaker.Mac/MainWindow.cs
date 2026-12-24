@@ -80,6 +80,7 @@ public sealed partial class MainWindow
     private readonly NSStackView _refusedPanel;
     private readonly NSButton _btnRefusedDone;
     private readonly NSTextField _registerNote = Ui.Note();
+    private readonly NSTextField _txtIssuedSearch = Ui.Field("Find an ID by name or number", 280);
     private readonly NSStackView _registerList = Ui.Column(8);
     private readonly NSButton _btnRegisterCsv;
     private readonly NSTextField _registerAccount = Ui.Note();
@@ -90,6 +91,52 @@ public sealed partial class MainWindow
     private readonly NSStackView _signedInActions;
     private readonly NSButton _btnRegisterTest;
     private readonly NSTextField _registerMsg = Ui.Note();
+    // printing an issued ID again: the ticked ones, and the card of the one shown (Reprint.cs in Core)
+    private readonly NSButton _btnReprintTicked;
+    private readonly NSStackView _issuedPreview;
+    private readonly NSTextField _issuedPreviewHead = Ui.Label("", bold: true, maxWidth: 280);
+    private readonly NSImageView _issuedPreviewImage = Ui.Picture(IssuedPreviewWide, IssuedPreviewWide * CardConfig.CardHeightMm / CardConfig.CardWidthMm);
+    private readonly NSTextField _issuedPreviewNote = Ui.Note();
+    private readonly NSButton _btnReprintShown;
+    private readonly NSTextField _issuedPreviewMsg = Ui.Note();
+    private const double IssuedPreviewWide = 160;
+    // correcting an issued ID, removing one: the boxes, and what became of it (Correction.cs in Core)
+    private readonly NSButton _btnEditShown;
+    private readonly NSButton _btnRemoveShown;
+    private readonly NSStackView _issuedChange;
+    private readonly NSStackView _correction;
+    private readonly NSStackView _registerRest;
+    private readonly NSTextField _correctionHead = Ui.Label("", 14, bold: true, maxWidth: 280);
+    private readonly NSTextField _correctionNote = Ui.Note();
+    private readonly NSTextField _editLast = Ui.Field("Last name", 280);
+    private readonly NSTextField _editFirst = Ui.Field("First name", 280);
+    private readonly NSTextField _editMiddle = Ui.Field("Middle name", 280);
+    private readonly NSTextField _editSuffix = Ui.Field("Suffix", 100);
+    private readonly NSTextField _editTitle = Ui.Field("Job title", 280);
+    private readonly NSTextField _editTitle2 = Ui.Field("Second role", 280);
+    private readonly NSTextField _editSeq = Ui.Field("Employee number", 80);
+    private readonly NSPopUpButton _editKind;
+    private readonly NSPopUpButton _editYear;
+    private readonly List<int> _editYears = new();
+    private readonly NSTextField _msgEditLast = Ui.Error();
+    private readonly NSTextField _msgEditFirst = Ui.Error();
+    private readonly NSTextField _msgEditMiddle = Ui.Error();
+    private readonly NSTextField _msgEditSuffix = Ui.Error();
+    private readonly NSTextField _msgEditKind = Ui.Error();
+    private readonly NSTextField _msgEditTitle = Ui.Error();
+    private readonly NSTextField _msgEditTitle2 = Ui.Error();
+    private readonly NSTextField _msgEditSeq = Ui.Error();
+    private readonly NSTextField _msgEditFit = Ui.Error();
+    private readonly NSButton _btnCorrectionSave;
+    private readonly NSButton _btnCorrectionCancel;
+    private readonly NSTextField _issuedSays = Ui.Note();
+    private string _previewShown = "";
+    private readonly List<(NSButton Tick, NSButton Show)> _issuedRows = new();
+    // the line over the form while an issued ID is printed again
+    private readonly NSStackView _reprintBanner;
+    private readonly NSTextField _reprintHead = Ui.Label("", bold: true);
+    private readonly NSTextField _reprintNote = Ui.Note();
+    private readonly NSButton _btnSkipReprint;
     private readonly NSPopUpButton _cmbFlip;
     private readonly NSButton _chkRotate;
 
@@ -161,6 +208,10 @@ public sealed partial class MainWindow
     private readonly NSTextField _sigHelp = Ui.Note();
     private readonly NSTextField _sigMsg = Ui.Error();
     private readonly NSTextField _tabletNote = Ui.Note();
+    private readonly NSStackView _sigSizeBox;
+    private readonly NSSlider _sldSigSize = new() { MinValue = 50, MaxValue = 150, DoubleValue = 100, TranslatesAutoresizingMaskIntoConstraints = false };
+    private readonly NSTextField _sigSizeOut = Ui.Label("100 %");
+    private readonly NSButton _btnSigSizeReset;
     // step 5
     private readonly NSTextField _checkHeading = Ui.Heading("Is everything correct?");
     private readonly NSTextField _reviewSub = Ui.Note();
@@ -191,10 +242,17 @@ public sealed partial class MainWindow
     public static string DefaultDirectory =>
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), FileStore.CompanyFolder, FileStore.AppFolder);
 
+    // The Mac's own connections say why a request failed in Apple's codes, not .NET's. In these the request never
+    // left: no such host, no way to it, no network, or no secure connection to send it over.
+    private static bool NeverLeft(HttpRequestException e) =>
+        e.InnerException is NSErrorException { Error: { } error } && error.Domain == NSError.NSUrlErrorDomain
+        && (NSUrlError)(long)error.Code is NSUrlError.CannotFindHost or NSUrlError.DNSLookupFailed or NSUrlError.CannotConnectToHost
+            or NSUrlError.NotConnectedToInternet or NSUrlError.SecureConnectionFailed;
+
     internal MainWindow(FileStore files, Register? register)
     {
         _files = files;
-        _register = register ?? new Register(files, keeper: new MacKeeper());
+        _register = register ?? new Register(files, keeper: new MacKeeper()) { NeverLeft = NeverLeft };
         _templates = new TemplateStore(files);
         _session = new Session(_register, new TitleList(files), files, post: action => NSApplication.SharedApplication.BeginInvokeOnMainThread(action));
         _session.Changed += Render;
@@ -227,10 +285,50 @@ public sealed partial class MainWindow
         _signInForm = Ui.Column(6, Ui.Label("Email", maxWidth: 280), _txtSignInEmail, Ui.Label("Password", maxWidth: 280), _txtSignInPassword, _btnSignIn);
         _btnRegisterTest = Ui.Button("Check the register", () => _ = CheckRegister());
         _signedInActions = Ui.Row(8, _btnRegisterTest, Ui.Button("Sign out", SignOut));
-        _toolRegister = Ui.Column(10,
-            _refusedPanel, _registerNote, _registerList,
+        _btnReprintTicked = Ui.Button("", () => StartReprint(_session.ReprintTicked));
+        _btnReprintShown = Ui.Button("Print again", () => StartReprint(_session.ReprintShown));
+        _btnEditShown = Ui.Button("Edit", () => _ = EditIssued());
+        _btnRemoveShown = Ui.Button("Remove", () => _ = RemoveIssued());
+        _issuedChange = Ui.Row(8, _btnEditShown, _btnRemoveShown);
+        foreach (var (box, field) in CorrectionFields())
+        {
+            box.Changed += (_, _) => OnCorrectionChanged(box, field);
+            box.EditingEnded += (_, _) => LeaveCorrection(field);
+        }
+        _editKind = Ui.Popup("This ID is for", new[] { "Choose…", "An employee", "An intern" }, index =>
+        {
+            if (_syncing || index < 1) return;
+            _session.SetCorrection(Field.Kind, index == 2 ? PersonKind.Intern : PersonKind.Employee);
+            Render();
+        });
+        _editYear = Ui.Popup("Year of the employee number", Array.Empty<string>(), index =>
+        {
+            if (_syncing || index < 0 || index >= _editYears.Count) return;
+            _session.SetCorrectionYear(_editYears[index]);
+            Render();
+        });
+        _btnCorrectionSave = Ui.Button("Save changes", () => _ = SaveCorrection());
+        _btnCorrectionCancel = Ui.Button("Cancel", () => { _session.CancelCorrection(); Render(); });
+        _correction = Ui.Column(4,
+            _correctionHead, _correctionNote,
+            Ui.Label("Last name", bold: true, maxWidth: 280), _editLast, _msgEditLast,
+            Ui.Label("First name", bold: true, maxWidth: 280), _editFirst, _msgEditFirst,
+            Ui.Label("Middle name", bold: true, maxWidth: 280), _editMiddle, _msgEditMiddle,
+            Ui.Label("Suffix (Jr., III)", bold: true, maxWidth: 280), _editSuffix, _msgEditSuffix,
+            Ui.Label("This ID is for", bold: true, maxWidth: 280), _editKind, _msgEditKind,
+            Ui.Label("Job title", bold: true, maxWidth: 280), _editTitle, _msgEditTitle,
+            Ui.Label("Second role (if any)", bold: true, maxWidth: 280), _editTitle2, _msgEditTitle2,
+            Ui.Label("Employee number", bold: true, maxWidth: 280),
+            Ui.Row(8, Ui.Label($"{CardConfig.EmployeePrefix} -", 14, bold: true, maxWidth: 60), _editYear, Ui.Label("-", 14, bold: true, maxWidth: 12), _editSeq), _msgEditSeq,
+            _msgEditFit,
+            Ui.Row(8, _btnCorrectionSave, _btnCorrectionCancel));
+        _issuedPreview = Ui.Column(6, _issuedPreviewHead, _issuedPreviewImage, _issuedPreviewNote, _btnReprintShown, _issuedChange, _issuedPreviewMsg);
+        _registerRest = Ui.Column(10,
+            _refusedPanel, _registerNote, _txtIssuedSearch, _registerList, _btnReprintTicked, _issuedPreview,
             Ui.Row(8, _btnRegisterCsv, Ui.Button("Bring in a saved list", ImportRegisterCsv)),
             Ui.Label("Shared register", bold: true, maxWidth: 280), _registerAccount, _signInForm, _signedInActions, _registerMsg);
+        // the drawer does not scroll here, so the boxes take the place of the list while an ID is corrected; what became of it is said over both
+        _toolRegister = Ui.Column(10, _issuedSays, _registerRest, _correction);
         _cmbFlip = Ui.Popup("How your printer turns the paper over", new[] { "On the long edge (usual)", "On the short edge" }, index =>
         {
             if (_syncing) return;
@@ -247,7 +345,8 @@ public sealed partial class MainWindow
         _toolDesign = BuildDesignTool();
         _drawer = Ui.Column(12, Ui.Row(12, _drawerTitle, Ui.Button("Close", CloseTool)), _toolRegister, _toolBatch, _toolPrinter, _toolDesign);
         _drawer.WidthAnchor.ConstraintEqualTo(300).Active = true;
-        foreach (var label in new[] { _refusedNote, _registerNote, _registerAccount, _registerMsg }) label.PreferredMaxLayoutWidth = 280;
+        foreach (var label in new[] { _refusedNote, _registerNote, _registerAccount, _registerMsg, _issuedPreviewNote, _issuedPreviewMsg,
+                     _issuedSays, _correctionNote, _msgEditLast, _msgEditFirst, _msgEditMiddle, _msgEditSuffix, _msgEditKind, _msgEditTitle, _msgEditTitle2, _msgEditSeq, _msgEditFit }) label.PreferredMaxLayoutWidth = 280;
 
         /* ---- the stage ---- */
         _sideTabs.SetLabel("Front", 0);
@@ -314,6 +413,8 @@ public sealed partial class MainWindow
             Render();
             if (_titleValues[index] == RoleChoice.Other) Window!.MakeFirstResponder(_txtTitleCustom);       // SAFETY: the window exists before anything in it can be pressed
         });
+        _txtIssuedSearch.PlaceholderString = "Find an ID by name or number";
+        _txtIssuedSearch.Changed += (_, _) => { _session.SearchIssued(_txtIssuedSearch.StringValue); Render(); };
         _txtTitleCustom.Changed += (_, _) => OnTitleCustomChanged();
         _txtTitleCustom.EditingEnded += (_, _) => { _session.Touch(Field.Title); Render(); };
         _btnForgetTitle = Ui.Button("Remove this title from the list", () => { _session.ForgetTitle(_session.Role1.Pick); Render(); });
@@ -395,10 +496,25 @@ public sealed partial class MainWindow
         // step 4: signature
         _btnSign = Ui.Button("Sign now", SignNow);
         _btnClearSig = Ui.Button("Clear", () => { _sigError = ""; _session.SetSignature(null); Render(); });
+        // with a signature: its size on the card. A scan with tall loops comes out small.
+        _sldSigSize.WidthAnchor.ConstraintEqualTo(220).Active = true;
+        _sldSigSize.Activated += (_, _) =>
+        {
+            if (_syncing) return;
+            _session.SetSignatureSize(_sldSigSize.DoubleValue / 100);
+            _front = true;
+            Render();
+        };
+        _btnSigSizeReset = Ui.Button("Fit the box", () => { _session.SetSignatureSize(1); Render(); });
+        Ui.Says(_btnSigSizeReset, "Put the signature back to the size that fits its box");
+        _sigSizeBox = Ui.Column(4,
+            Ui.Row(10, Ui.Label("Size on the card", maxWidth: 120), _sldSigSize, _sigSizeOut, _btnSigSizeReset),
+            Ui.Note("You can also scroll over the card. It stays clear of the job title and the employee number."));
         _steps[3] = Ui.Column(8,
             Ui.Heading("Their signature"),
             _sigImage,
             Ui.Row(8, _btnSign, Ui.Button("Use a scan instead", ChooseSignatureScan), _btnClearSig),
+            _sigSizeBox,
             _sigHelp, _sigMsg, _tabletNote, _btnDriver, _driverMsg);
         _btnDriver.Activated += (_, _) => _ = RunDriverInstall();
         _driverMsg.PreferredMaxLayoutWidth = (nfloat)Ui.TextWidth;
@@ -444,7 +560,9 @@ public sealed partial class MainWindow
 
         _btnBack = Ui.Button("Back", () => { var from = _session.StepIndex; _session.Back(); AfterMove(from); });
         _btnNext = Ui.Button("Next", () => AfterMove(_session.StepIndex, _session.NextStep()), primary: true);
-        var form = Ui.Column(12, chips);
+        _btnSkipReprint = Ui.Button("", SkipReprint);
+        _reprintBanner = Ui.Column(4, _reprintHead, _reprintNote, _btnSkipReprint);
+        var form = Ui.Column(12, chips, _reprintBanner);
         foreach (var step in _steps) form.AddArrangedSubview(step);
         form.AddArrangedSubview(Ui.Row(8, _btnBack, _btnNext));
         form.AddArrangedSubview(_blocked);
@@ -648,6 +766,15 @@ public sealed partial class MainWindow
             Ui.SetText(_msgSeq, m.Number.Line);
             _txtSeq.AccessibilityHelp = m.Number.Error;
             Ui.SetText(_txtSeq, s.Seq);
+            // an issued ID printed again keeps the year of its number, which may be further back than the usual few
+            var years = s.YearsOffered().ToList();
+            if (!years.SequenceEqual(_years))
+            {
+                _years.Clear();
+                _years.AddRange(years);
+                _cmbYear.RemoveAllItems();
+                foreach (var year in years) _cmbYear.AddItem(year.ToString(CultureInfo.InvariantCulture));
+            }
             _cmbYear.SelectItem(Math.Max(0, _years.IndexOf(s.Year)));
             Ui.Show(_reissueWrap, m.Number.ReissueShown);
             _chkReissue.State = s.Reissue ? NSCellStateValue.On : NSCellStateValue.Off;
@@ -671,6 +798,7 @@ public sealed partial class MainWindow
             _btnNext.Title = m.Footer.NextTitle;
             _btnNext.Enabled = m.Footer.NextEnabled;
 
+            RenderReprint(m.Reprint);
             RenderJob(m.Job);
             RenderTools(m);
             DrawPreview();
@@ -868,6 +996,14 @@ public sealed partial class MainWindow
         Ui.Show(_sigMsg, v.MessageShown);
         Ui.SetText(_sigMsg, v.Message);
         RenderDriver(v.TabletNote);
+
+        Ui.Show(_sigSizeBox, v.SizeShown);
+        // the range first, so the value is not clamped to the last signature's
+        _sldSigSize.MinValue = v.SizeMinPercent;
+        _sldSigSize.MaxValue = v.SizeMaxPercent;
+        if (Math.Abs(_sldSigSize.DoubleValue - v.SizePercent) > 0.01) _sldSigSize.DoubleValue = v.SizePercent;
+        Ui.SetText(_sigSizeOut, v.SizeText);
+        _btnSigSizeReset.Enabled = v.SizeResetEnabled;
     }
 
     // The signature as dark ink on white, the way the pad shows it.
@@ -971,6 +1107,8 @@ public sealed partial class MainWindow
         _btnDownload.Title = v.SaveTitle;
         _btnPng.Enabled = v.PicturesEnabled;
         _btnAddAnother.Enabled = v.AddAnotherEnabled;
+        // while issued IDs are printed again it goes on to the next one, and says who
+        _btnAddAnother.Title = v.AddAnotherTitle;
 
         Ui.SetText(_savedLine, $"Saved {Path.GetFileName(_savedPath)}. Print it at 100% (not “fit to page”).");
         Ui.Show(_savedNote, _savedTrouble.Length > 0);
@@ -982,6 +1120,50 @@ public sealed partial class MainWindow
         if (_session.StartedCard && !Confirm("Discard the ID you have started? The cards already in this print are kept.", "Discard")) return;
         var from = _session.StepIndex;
         _session.CancelAdding();
+        AfterMove(from);
+    }
+
+    /* ---- printing an issued ID again ------------------------------ */
+
+    private void RenderReprint(ReprintView v)
+    {
+        Ui.Show(_reprintBanner, v.Shown);
+        if (!v.Shown) return;
+        _reprintHead.TextColor = v.HeadIsWarning ? NSColor.SystemOrange : NSColor.Label;
+        Ui.SetText(_reprintHead, v.Head);
+        Ui.SetText(_reprintNote, v.Note);
+        Ui.Show(_reprintNote, v.Note.Length > 0);
+        _btnSkipReprint.Title = v.SkipTitle;
+    }
+
+    private void SkipReprint()
+    {
+        // Core says whether anything added for this person would be lost (ReprintView.SkipAsks)
+        var asks = Screen.From(_session, ScreenState()).Reprint.SkipAsks;
+        if (asks.Length > 0 && !Confirm(asks, "Leave out")) return;
+        var from = _session.StepIndex;
+        _session.SkipReprint();
+        AfterMove(from);
+    }
+
+    /// <summary>
+    /// Put the card on screen aside (asking first if something was started
+    /// on it) and fill the form from the first issued ID to print again. The
+    /// drawer goes away: the work is on the form now.
+    /// </summary>
+    private void StartReprint(Func<bool> start)
+    {
+        if (_session.StartedCard && !_saved && !Confirm("Discard the ID you have started? The cards already in this print are kept.", "Discard")) return;
+        var from = _session.StepIndex;
+        if (!start())
+        {
+            Render();
+            return;
+        }
+        _saved = false;
+        _reviewFileNote = "";
+        _reviewError = "";
+        _tool = null;
         AfterMove(from);
     }
 
@@ -1162,6 +1344,7 @@ public sealed partial class MainWindow
     internal void ToggleTool(string tool)
     {
         _tool = _tool == tool ? null : tool;
+        if (_tool == ToolKey.Register) _ = _session.RefreshIssued();
         Render();
     }
 
@@ -1213,18 +1396,182 @@ public sealed partial class MainWindow
         Ui.Show(_refusedPanel, v.RefusedShown);
         Ui.SetText(_refusedNote, v.RefusedNote);
         Ui.SetText(_registerNote, v.Note);
+        Ui.Show(_txtIssuedSearch, v.SearchShown);
         Ui.SetText(_registerMsg, _registerMessage);
         Ui.Show(_registerMsg, _registerMessage.Length > 0);
-        if (v.Key == _registerShown) return;
-        _registerShown = v.Key;
-        foreach (var old in _registerList.ArrangedSubviews) { _registerList.RemoveArrangedSubview(old); old.RemoveFromSuperview(); }
-        foreach (var entry in v.Rows)
+        RenderIssuedPreview(v);
+        RenderCorrection(v);
+        if (v.Key != _registerShown)
         {
-            _registerList.AddArrangedSubview(Ui.Column(1,
-                Ui.Label($"{entry.Head} · {entry.When}", bold: true, maxWidth: 280),
-                Ui.Label(entry.Detail, 12, muted: true, maxWidth: 280)));
+            _registerShown = v.Key;
+            foreach (var old in _registerList.ArrangedSubviews) { _registerList.RemoveArrangedSubview(old); old.RemoveFromSuperview(); }
+            _issuedRows.Clear();
+            foreach (var entry in v.Rows)
+            {
+                var id = entry.Id;
+                // a tick to print it again with others, and a button that shows its card under the list
+                var tick = Ui.Check("", on => { _session.TickIssued(id, on); Render(); });
+                var show = Ui.Button(entry.ShowTitle, () => { _session.ShowIssued(id); Render(); });
+                _issuedRows.Add((tick, show));
+                _registerList.AddArrangedSubview(Ui.Row(8,
+                    tick,
+                    Ui.Column(1,
+                        Ui.Label($"{entry.Head} · {entry.When}", bold: true, maxWidth: 170),
+                        Ui.Label(entry.Detail, 12, muted: true, maxWidth: 170)),
+                    show));
+            }
+            if (v.More.Length > 0) _registerList.AddArrangedSubview(Ui.Label(v.More, 12, muted: true, maxWidth: 280));
         }
-        if (v.More.Length > 0) _registerList.AddArrangedSubview(Ui.Label(v.More, 12, muted: true, maxWidth: 280));
+        // a row's tick, and whether its card is the one showing, are set where they stand: the focus stays put
+        for (var i = 0; i < _issuedRows.Count && i < v.Rows.Count; i++)
+        {
+            var (tick, show) = _issuedRows[i];
+            var entry = v.Rows[i];
+            tick.State = entry.Ticked ? NSCellStateValue.On : NSCellStateValue.Off;
+            Ui.Says(tick, entry.TickSays);
+            show.Title = entry.ShowTitle;
+            Ui.Says(show, entry.Says);
+        }
+    }
+
+    /// <summary>The card of the issued ID shown, and the buttons that print issued IDs again.</summary>
+    private void RenderIssuedPreview(RegisterView v)
+    {
+        _btnReprintTicked.Title = v.ReprintTicked;
+        Ui.Show(_btnReprintTicked, v.ReprintTicked.Length > 0);
+        Ui.Show(_issuedPreview, v.Preview is not null);
+        if (v.Preview is not { } p)
+        {
+            _previewShown = "";
+            return;
+        }
+        // drawn again only when what it shows changes (another ID, the same one issued again, another design),
+        // at twice the size it is shown for a Retina screen
+        var drawn = $"{p.Id}|{p.IssuedOn}|{p.Card.Name}|{p.Card.Title}|{System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(_art)}|{System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(_session.Geometry)}";
+        if (drawn != _previewShown && _art is not null && _renderer is not null)
+        {
+            _previewShown = drawn;
+            _issuedPreviewImage.Image = Ui.ToNsImage(_renderer.RenderFront(_art, _session.Geometry, p.Card, 2 * IssuedPreviewWide / CardConfig.CardWidthMm), IssuedPreviewWide);
+            Ui.Says(_issuedPreviewImage, p.Says);
+        }
+        Ui.SetText(_issuedPreviewHead, $"{p.Id} · {p.Name}");
+        Ui.SetText(_issuedPreviewNote, p.Note);
+        _btnReprintShown.Title = p.ReprintTitle;
+        _btnReprintShown.Enabled = p.ReprintEnabled;
+        Ui.SetText(_issuedPreviewMsg, p.ReprintNote);
+        Ui.Show(_issuedPreviewMsg, p.ReprintNote.Length > 0);
+        Ui.Show(_issuedChange, p.ChangeShown);
+        _btnEditShown.Title = p.EditTitle;
+        _btnRemoveShown.Title = p.RemoveTitle;
+        _btnEditShown.Enabled = p.ChangeEnabled;
+        _btnRemoveShown.Enabled = p.ChangeEnabled;
+    }
+
+    /* ---- correcting an issued ID, removing one --------------------- */
+
+    private (NSTextField Box, Field Field)[] CorrectionFields() => new[]
+    {
+        (_editLast, Field.Last), (_editFirst, Field.First), (_editMiddle, Field.Middle), (_editSuffix, Field.Suffix),
+        (_editTitle, Field.Title), (_editTitle2, Field.Title2), (_editSeq, Field.Seq),
+    };
+
+    /// <summary>The boxes an issued ID is corrected in, and what became of the last edit or removal.</summary>
+    private void RenderCorrection(RegisterView v)
+    {
+        _issuedSays.TextColor = v.IssuedSaysTone switch { Tone.Error => NSColor.SystemRed, Tone.Warning => NSColor.SystemOrange, _ => NSColor.SecondaryLabel };
+        Ui.SetText(_issuedSays, v.IssuedSays);
+        Ui.Show(_issuedSays, v.IssuedSays.Length > 0);
+        Ui.Show(_correction, v.Correction is not null);
+        Ui.Show(_registerRest, v.Correction is null);
+        if (v.Correction is not { } c) return;
+        Ui.SetText(_correctionHead, c.Head);
+        Ui.SetText(_correctionNote, c.Note);
+        Ui.Show(_correctionNote, c.Note.Length > 0);
+        Ui.SetText(_editLast, c.Last);
+        Ui.SetText(_editFirst, c.First);
+        Ui.SetText(_editMiddle, c.Middle);
+        Ui.SetText(_editSuffix, c.Suffix);
+        Ui.SetText(_editTitle, c.Title);
+        Ui.SetText(_editTitle2, c.Title2);
+        Ui.SetText(_editSeq, c.Seq);
+        FieldMessage(_msgEditLast, _editLast, c.LastError);
+        FieldMessage(_msgEditFirst, _editFirst, c.FirstError);
+        FieldMessage(_msgEditMiddle, _editMiddle, c.MiddleError);
+        FieldMessage(_msgEditSuffix, _editSuffix, c.SuffixError);
+        FieldMessage(_msgEditKind, _editKind, c.KindError);
+        FieldMessage(_msgEditTitle, _editTitle, c.TitleError);
+        FieldMessage(_msgEditTitle2, _editTitle2, c.Title2Error);
+        _editKind.SelectItem(c.Kind == PersonKind.Intern ? 2 : c.Kind == PersonKind.Employee ? 1 : 0);
+        if (!c.Years.SequenceEqual(_editYears))
+        {
+            _editYears.Clear();
+            _editYears.AddRange(c.Years);
+            _editYear.RemoveAllItems();
+            foreach (var year in c.Years) _editYear.AddItem(year.ToString(CultureInfo.InvariantCulture));
+        }
+        _editYear.SelectItem(Math.Max(0, _editYears.IndexOf(c.Year)));
+        _msgEditSeq.TextColor = c.NumberLineIsError ? NSColor.SystemRed : NSColor.SecondaryLabel;
+        Ui.SetText(_msgEditSeq, c.NumberLine);
+        _editSeq.AccessibilityHelp = c.NumberLineIsError ? c.NumberLine : "";
+        Ui.SetText(_msgEditFit, c.FitError);
+        Ui.Show(_msgEditFit, c.FitError.Length > 0);
+        foreach (var (box, _) in CorrectionFields()) box.Enabled = c.Enabled;
+        _editKind.Enabled = c.Enabled;
+        _editYear.Enabled = c.Enabled;
+        _btnCorrectionSave.Title = c.SaveTitle;
+        _btnCorrectionSave.Enabled = c.Enabled;
+        _btnCorrectionCancel.Title = c.CancelTitle;
+        _btnCorrectionCancel.Enabled = c.Enabled;
+    }
+
+    internal void OnCorrectionChanged(NSTextField box, Field field)
+    {
+        if (_syncing) return;
+        _session.SetCorrection(field, box.StringValue);
+        Render();
+    }
+
+    private void LeaveCorrection(Field field)
+    {
+        // the boxes going away end the editing in the one that has it: there is nothing left to tidy then
+        if (_syncing) return;
+        if (field is Field.Last or Field.First or Field.Middle or Field.Suffix) _session.LeaveCorrection(field);
+        Render();
+    }
+
+    internal async Task EditIssued()
+    {
+        await _session.EditIssued();
+        Render();
+        // when the boxes did not open, why not is said over the list
+        if (!_correction.Hidden) Window.MakeFirstResponder(_editLast);
+    }
+
+    internal async Task SaveCorrection()
+    {
+        var stop = await _session.SaveCorrection();
+        Render();
+        NSView? box = stop switch
+        {
+            Field.Last => _editLast,
+            Field.First or Field.NameFit => _editFirst,
+            Field.Middle => _editMiddle,
+            Field.Suffix => _editSuffix,
+            Field.Kind => _editKind,
+            Field.Title or Field.TitleFit => _editTitle,
+            Field.Title2 => _editTitle2,
+            Field.Seq => _editSeq,
+            _ => null,
+        };
+        if (box is not null) Window.MakeFirstResponder(box);
+    }
+
+    internal async Task RemoveIssued()
+    {
+        var asks = _session.RemoveIssuedAsks();
+        if (asks.Length == 0 || !Confirm(asks, "Remove")) return;
+        await _session.RemoveIssued();
+        Render();
     }
 
     private void SaveRegisterCsv()
@@ -1352,4 +1699,23 @@ public sealed partial class MainWindow
     internal string RefusedLine => _refusedNote.StringValue;
     internal NSButton RefusedDoneButton => _btnRefusedDone;
     internal bool SignInFormShown => !_signInForm.Hidden && !_drawer.Hidden;
+    internal NSButton RegisterRailButton => _railRegister;
+    internal IReadOnlyList<(NSButton Tick, NSButton Show)> IssuedRows => _issuedRows;
+    internal bool IssuedPreviewShown => !_issuedPreview.Hidden && !_registerRest.Hidden && !_drawer.Hidden && _issuedPreviewImage.Image is not null;
+    internal string IssuedPreviewLine => _issuedPreviewHead.StringValue;
+    internal NSButton ReprintShownButton => _btnReprintShown;
+    internal NSButton ReprintTickedButton => _btnReprintTicked;
+    internal NSButton EditShownButton => _btnEditShown;
+    internal NSButton RemoveShownButton => _btnRemoveShown;
+    internal bool CorrectionShown => !_correction.Hidden && _registerRest.Hidden && !_drawer.Hidden;
+    internal NSTextField EditFirstBox => _editFirst;
+    internal NSTextField EditSeqBox => _editSeq;
+    internal string EditSeqLine => _msgEditSeq.StringValue;
+    internal NSButton CorrectionSaveButton => _btnCorrectionSave;
+    internal string IssuedSaysLine => _issuedSays.Hidden ? "" : _issuedSays.StringValue;
+    internal bool DrawerShown => !_drawer.Hidden;
+    internal string ReprintLine => _reprintBanner.Hidden ? "" : _reprintHead.StringValue;
+    internal string ReprintNoteLine => _reprintBanner.Hidden ? "" : _reprintNote.StringValue;
+    internal NSButton SkipReprintButton => _btnSkipReprint;
+    internal NSButton AddAnotherButton => _btnAddAnother;
 }
