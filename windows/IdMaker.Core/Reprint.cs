@@ -14,13 +14,14 @@ namespace IdMaker.Core;
 
 /// <summary>An issued ID as Issued IDs shows it: its card as far as the register knows it, and how to print it again.</summary>
 /// <param name="Card">The front with the words, the number and its QR, and no photo or signature.</param>
+/// <param name="Edits">What was corrected on it, newest first, with the old and the new words; "" when nothing was.</param>
 /// <param name="ReprintEnabled">False when it is already waiting in this print.</param>
 /// <param name="ChangeShown">Edit and Remove are offered: not while it is being edited.</param>
 /// <param name="ChangeEnabled">False while it is in this print, or an answer is awaited.</param>
 public sealed record IssuedPreview(
     string Id, string Name, string Title, string IssuedOn, CardData Card, string Says,
     string Note, string ReprintTitle, bool ReprintEnabled, string ReprintNote,
-    string EditTitle, string RemoveTitle, bool ChangeShown, bool ChangeEnabled);
+    string EditTitle, string RemoveTitle, bool ChangeShown, bool ChangeEnabled, string Edits);
 
 /// <summary>The line over the form while an issued ID is being printed again.</summary>
 /// <param name="SkipTitle">The button that leaves the person on screen out, named for where it goes.</param>
@@ -248,7 +249,8 @@ public sealed partial record Screen
             EditTitle: "Edit",
             RemoveTitle: "Remove",
             ChangeShown: !editing,
-            ChangeEnabled: !s.IssuedBusy && s.InThisPrint(e.Id).Length == 0);
+            ChangeEnabled: !s.IssuedBusy && s.InThisPrint(e.Id).Length == 0,
+            Edits: EditsTold(s.Register.EditsOf(e.Id)));
     }
 
     /// <summary>What the button under the list says that prints the ticked IDs again; "" while none is ticked.</summary>

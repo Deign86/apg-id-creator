@@ -111,6 +111,7 @@ public sealed partial class Register
         if (NeverSent(local) is { } still) return (still, "");
 
         var there = await ReadHeld(local.Id).ConfigureAwait(false);
+        NoteEdits(local.Id, there?.Fields);
         if (there is null)
         {
             lock (_gate) _index?.Remove(local.Id);
@@ -332,12 +333,15 @@ public sealed partial class Register
         var moved = to is not null && to.Id != id;
         var stamp = RegisterEntry.Stamp(Clock().UtcDateTime);
         var writes = new JsonArray();
+        JsonObject? made = null;
         if (to is not null && !moved)
         {
             // the whole document as it was, the words put right, and who did it
             var fields = Reworded(record.Fields, to);
             fields[RegisterFields.EditedBy] = Str(who.Uid);
             fields[RegisterFields.EditedAt] = Str(stamp);
+            AddEdit(record.Fields, fields, who, stamp);
+            made = fields;
             // a commit and not a PATCH: the Firestore emulator, which the rules are tested in, misreads a PATCH's updateTime
             writes.Add(new JsonObject
             {
@@ -349,7 +353,12 @@ public sealed partial class Register
         {
             var replacements = await ReadReplacements(id).ConfigureAwait(false);
             var deletes = new List<JsonNode> { DeleteOf(project, id, record.UpdateTime) };
-            if (to is not null) writes.Add(CreateOf(project, to.Id, AsNew(Reworded(record.Fields, to), to, who)));
+            if (to is not null)
+            {
+                made = AsNew(Reworded(record.Fields, to), to, who);
+                AddEdit(record.Fields, made, who, stamp);
+                writes.Add(CreateOf(project, to.Id, made));
+            }
             foreach (var r in replacements)
             {
                 if (to is not null) writes.Add(CreateOf(project, to.Id + r.Path[id.Length..], AsNew(Clone(r.Fields), to, who)));
@@ -369,6 +378,8 @@ public sealed partial class Register
         if ((int)answer.Status >= 500) return await AfterSilence(record, to, stamp, who, Refusal(answer)).ConfigureAwait(false);
         if (answer.Status == HttpStatusCode.OK)
         {
+            NoteEdits(id, null);
+            if (to is not null) NoteEdits(to.Id, made);
             Applied(record.Local, to, InRegister(to ?? record.Entry, record));
             return new CorrectionAnswer(CorrectionOutcome.Done);
         }
@@ -452,10 +463,13 @@ public sealed partial class Register
             var id = record.Local.Id;
             var old = await ReadHeld(id).ConfigureAwait(false);
             if (old is not null && old.UpdateTime == record.UpdateTime) return new CorrectionAnswer(CorrectionOutcome.Refused, why + NothingChanged);
+            var there = to is null || to.Id == id ? old : await ReadHeld(to.Id).ConfigureAwait(false);
             var made = to is null ? old is null
                 : to.Id == id ? old is not null && Value(old.Fields[RegisterFields.EditedAt]) == stamp && Value(old.Fields[RegisterFields.EditedBy]) == who.Uid
-                : old is null && await ReadHeld(to.Id).ConfigureAwait(false) is { } moved && moved.Entry == InRegister(to, record);
+                : old is null && there?.Entry == InRegister(to, record);
             if (!made) return new CorrectionAnswer(CorrectionOutcome.Changed);
+            NoteEdits(id, null);
+            if (to is not null) NoteEdits(to.Id, there?.Fields);
             Applied(record.Local, to, InRegister(to ?? record.Entry, record));
             return new CorrectionAnswer(CorrectionOutcome.Done);
         }

@@ -97,6 +97,8 @@ public sealed partial class MainWindow
     private readonly NSTextField _issuedPreviewHead = Ui.Label("", bold: true, maxWidth: 280);
     private readonly NSImageView _issuedPreviewImage = Ui.Picture(IssuedPreviewWide, IssuedPreviewWide * CardConfig.CardHeightMm / CardConfig.CardWidthMm);
     private readonly NSTextField _issuedPreviewNote = Ui.Note();
+    private readonly NSTextField _issuedEditsHead = Ui.Label("What was changed", bold: true, maxWidth: 280);
+    private readonly NSTextField _issuedEdits = Ui.Note();
     private readonly NSButton _btnReprintShown;
     private readonly NSTextField _issuedPreviewMsg = Ui.Note();
     private const double IssuedPreviewWide = 160;
@@ -322,7 +324,7 @@ public sealed partial class MainWindow
             Ui.Row(8, Ui.Label($"{CardConfig.EmployeePrefix} -", 14, bold: true, maxWidth: 60), _editYear, Ui.Label("-", 14, bold: true, maxWidth: 12), _editSeq), _msgEditSeq,
             _msgEditFit,
             Ui.Row(8, _btnCorrectionSave, _btnCorrectionCancel));
-        _issuedPreview = Ui.Column(6, _issuedPreviewHead, _issuedPreviewImage, _issuedPreviewNote, _btnReprintShown, _issuedChange, _issuedPreviewMsg);
+        _issuedPreview = Ui.Column(6, _issuedPreviewHead, _issuedPreviewImage, _issuedPreviewNote, _btnReprintShown, _issuedChange, _issuedPreviewMsg, _issuedEditsHead, _issuedEdits);
         _registerRest = Ui.Column(10,
             _refusedPanel, _registerNote, _txtIssuedSearch, _registerList, _btnReprintTicked, _issuedPreview,
             Ui.Row(8, _btnRegisterCsv, Ui.Button("Bring in a saved list", ImportRegisterCsv)),
@@ -345,7 +347,7 @@ public sealed partial class MainWindow
         _toolDesign = BuildDesignTool();
         _drawer = Ui.Column(12, Ui.Row(12, _drawerTitle, Ui.Button("Close", CloseTool)), _toolRegister, _toolBatch, _toolPrinter, _toolDesign);
         _drawer.WidthAnchor.ConstraintEqualTo(300).Active = true;
-        foreach (var label in new[] { _refusedNote, _registerNote, _registerAccount, _registerMsg, _issuedPreviewNote, _issuedPreviewMsg,
+        foreach (var label in new[] { _refusedNote, _registerNote, _registerAccount, _registerMsg, _issuedPreviewNote, _issuedPreviewMsg, _issuedEdits,
                      _issuedSays, _correctionNote, _msgEditLast, _msgEditFirst, _msgEditMiddle, _msgEditSuffix, _msgEditKind, _msgEditTitle, _msgEditTitle2, _msgEditSeq, _msgEditFit }) label.PreferredMaxLayoutWidth = 280;
 
         /* ---- the stage ---- */
@@ -1461,6 +1463,9 @@ public sealed partial class MainWindow
         Ui.SetText(_issuedPreviewMsg, p.ReprintNote);
         Ui.Show(_issuedPreviewMsg, p.ReprintNote.Length > 0);
         Ui.Show(_issuedChange, p.ChangeShown);
+        Ui.SetText(_issuedEdits, p.Edits);
+        Ui.Show(_issuedEditsHead, p.Edits.Length > 0);
+        Ui.Show(_issuedEdits, p.Edits.Length > 0);
         _btnEditShown.Title = p.EditTitle;
         _btnRemoveShown.Title = p.RemoveTitle;
         _btnEditShown.Enabled = p.ChangeEnabled;
@@ -1702,6 +1707,7 @@ public sealed partial class MainWindow
     internal NSButton RegisterRailButton => _railRegister;
     internal IReadOnlyList<(NSButton Tick, NSButton Show)> IssuedRows => _issuedRows;
     internal bool IssuedPreviewShown => !_issuedPreview.Hidden && !_registerRest.Hidden && !_drawer.Hidden && _issuedPreviewImage.Image is not null;
+    internal string IssuedEditsLine => _issuedEdits.Hidden ? "" : _issuedEdits.StringValue;
     internal string IssuedPreviewLine => _issuedPreviewHead.StringValue;
     internal NSButton ReprintShownButton => _btnReprintShown;
     internal NSButton ReprintTickedButton => _btnReprintTicked;

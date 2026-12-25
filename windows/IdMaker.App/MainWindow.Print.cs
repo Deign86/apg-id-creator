@@ -615,6 +615,8 @@ public partial class MainWindow
         SetText(IssuedPreviewMsg, p.ReprintNote);
         Show(IssuedPreviewMsg, p.ReprintNote.Length > 0);
         Show(IssuedChangeActions, p.ChangeShown);
+        SetText(IssuedEdits, p.Edits);
+        Show(IssuedEditsPanel, p.Edits.Length > 0);
         BtnEditShown.Content = p.EditTitle;
         BtnRemoveShown.Content = p.RemoveTitle;
         BtnEditShown.IsEnabled = BtnRemoveShown.IsEnabled = p.ChangeEnabled;

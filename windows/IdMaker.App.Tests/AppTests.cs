@@ -742,6 +742,8 @@ public class WindowTests
             Assert.Equal($"{number} · Ana Reyes", window.IssuedPreviewHead.Text);
             Assert.Contains("press Print again", window.IssuedSays.Text);
             Assert.True(window.BtnReprintShown.IsEnabled);
+            Assert.Equal(Visibility.Visible, window.IssuedEditsPanel.Visibility);
+            Assert.EndsWith($"\nNumber: {ana.Id} → {number}\nFirst name: Anna → Ana", window.IssuedEdits.Text);
             Shoot(window, "issued-edited");
             window.Close();
         });

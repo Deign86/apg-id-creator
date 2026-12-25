@@ -163,6 +163,62 @@ public class CorrectionTests
         Assert.StartsWith("Maria", Assert.Single(register.All()).Name);
     }
 
+    /* ---- what was changed ------------------------------------------ */
+
+    [Fact]
+    public async Task Each_correction_is_told_with_what_it_said_before_and_after_on_every_computer()
+    {
+        var (firebase, _, _, s) = await WithShared(Ana);
+        s.ShowIssued(Ana.Id);
+        Assert.Equal("", View(s).Preview!.Edits);
+        await s.EditIssued();
+        s.SetCorrection(Field.First, "Maria");
+        s.SetCorrection(Field.Kind, PersonKind.Intern);
+        Assert.Null(await s.SaveCorrection());
+        Assert.EndsWith($", by {FakeFirebase.Email}\nFirst name: Anna → Maria\nThis ID is for: Employee → Intern", View(s).Preview!.Edits);
+
+        // another number: the card's corrections go with it, and the newest is told first
+        await s.EditIssued();
+        s.SetCorrection(Field.Seq, "130");
+        Assert.Null(await s.SaveCorrection());
+
+        var (_, other) = await AnotherComputer(firebase);
+        other.ShowIssued("APG-2026-130");
+        var told = View(other).Preview!.Edits.Split("\n\n");
+        Assert.Equal(2, told.Length);
+        Assert.EndsWith("\nNumber: APG-2026-124 → APG-2026-130", told[0]);
+        Assert.EndsWith("\nFirst name: Anna → Maria\nThis ID is for: Employee → Intern", told[1]);
+        Assert.Equal(View(s).Preview!.Edits, View(other).Preview!.Edits);
+
+        // gone with the card: the number's next holder starts with none
+        await other.RemoveIssued();
+        firebase.Put(Ana with { Id = "APG-2026-130", Seq = 130 });
+        await s.RefreshIssued();
+        Assert.Equal("", View(s).Preview!.Edits);
+    }
+
+    [Fact]
+    public async Task A_correction_from_before_the_old_words_were_kept_says_so()
+    {
+        var (firebase, _, register, s) = await WithShared(Ana);
+        firebase.Docs[Ana.Id]["editedBy"] = new JsonObject { ["stringValue"] = "uid-someone-else" };
+        firebase.Docs[Ana.Id]["editedAt"] = new JsonObject { ["stringValue"] = "2026-12-24T16:30:00.000Z" };
+        Assert.True(await register.LoadIndex(force: true));
+        s.ShowIssued(Ana.Id);
+        Assert.EndsWith("\nWhat it said before was not kept.", View(s).Preview!.Edits);
+    }
+
+    [Fact]
+    public void A_card_kept_in_one_piece_tells_its_whole_name_and_title()
+    {
+        var told = Screen.EditsTold(new[] { new IssuedEdit("2026-12-25T03:00:00.000Z", "", new IssuedChange[]
+        {
+            new("name", "Ana Reyes", "Maria Reyes"), new("last", "", "Reyes"), new("first", "", "Maria"),
+            new("title", "Clerk", "Driver"), new("role1", "", "Driver"), new("kind", "", "employee"),
+        }) });
+        Assert.EndsWith("\nName: Ana Reyes → Maria Reyes\nJob title: Clerk → Driver\nThis ID is for: (blank) → Employee", told);
+    }
+
     /* ---- on this computer only ------------------------------------ */
 
     [Fact]
@@ -352,6 +408,11 @@ public class CorrectionTests
         before["kind"] = new JsonObject { ["stringValue"] = "intern" };
         before["editedBy"] = new JsonObject { ["stringValue"] = FakeFirebase.Uid };
         before["editedAt"] = new JsonObject { ["stringValue"] = stamp };
+        var edit = Assert.Single(doc["edits"]!["arrayValue"]!["values"]!.AsArray())!["mapValue"]!["fields"]!;
+        Assert.Equal((stamp, FakeFirebase.Uid, FakeFirebase.Email), (Value(edit.AsObject(), "at"), Value(edit.AsObject(), "by"), Value(edit.AsObject(), "byEmail")));
+        Assert.Equal("""{"name":{"stringValue":"Anna Reyes"},"first":{"stringValue":"Anna"},"kind":{"stringValue":"employee"}}""", edit["was"]!["mapValue"]!["fields"]!.ToJsonString());
+        Assert.Equal("""{"name":{"stringValue":"Ana Reyes"},"first":{"stringValue":"Ana"},"kind":{"stringValue":"intern"}}""", edit["now"]!["mapValue"]!["fields"]!.ToJsonString());
+        before["edits"] = doc["edits"]!.DeepClone();
         Assert.Equal(before.ToJsonString(), doc.ToJsonString());
 
         // this computer's list and the number check follow, and reading the register again reads the same
