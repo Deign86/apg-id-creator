@@ -125,7 +125,7 @@ waiting on a person with the hardware.
 | anti-slop | TypeScript-only as written; its principles are the `// SAFETY:` rule and parsing at the boundary (`Register.ParseEntry`) |
 | i-have-adhd | how replies to Deign are shaped, not the app |
 | grill-me, interface-review, break, variant | run by name, with a person answering |
-| create-verification-skill | needs a real launch on Windows to count; not written yet |
+| create-verification-skill | `.claude/skills/verify/SKILL.md`: the real app driven in Windows Sandbox, from a name to a saved PDF and a duplicate refused; the Mac app is checked in CI |
 
 The web-marketing and image-generation skills (brandkit, gpt-taste,
 imagegen-*, image-to-code, stitch-design-taste, high-end-visual-design,
