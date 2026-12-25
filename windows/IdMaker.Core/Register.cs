@@ -169,6 +169,9 @@ public static class RegisterFields
     /// <summary>The two fields a correction adds, and only a correction: who made it, and when (ISO 8601, UTC). A new document never has them.</summary>
     public const string EditedBy = "editedBy", EditedAt = "editedAt";
 
+    /// <summary>What each correction changed, oldest first (RegisterHistory.cs). There only once a card has been corrected, and kept under a new number.</summary>
+    public const string Edits = "edits";
+
     public static RegisterField Named(string name) => All.First(f => f.Name == name);
 
     /// <summary>The columns of the saved list, in the order it has always had: the person, then the card.</summary>
@@ -484,6 +487,7 @@ public sealed partial class Register
     {
         _version++;
         _index = null;
+        _edits.Clear();
         _loading = null;
         _refreshing = null;
         _idToken = null;
@@ -819,6 +823,7 @@ public sealed partial class Register
             int corrections;
             lock (_gate) corrections = _corrections;
             var index = new Dictionary<string, RegisterEntry>();
+            var edits = new Dictionary<string, IReadOnlyList<IssuedEdit>>();
             var page = "";
             for (var n = 0; n < MostPages; n++)
             {
@@ -829,7 +834,9 @@ public sealed partial class Register
                 if (answer.Body is not JsonObject o) throw new RegisterException("The shared register answered, but not with a list. Try once more.");
                 foreach (var doc in o["documents"] as JsonArray ?? new JsonArray())
                 {
-                    if (ParseEntry(doc) is { } e) index[e.Id] = e;
+                    if (ParseEntry(doc) is not { } e) continue;
+                    index[e.Id] = e;
+                    if (ParseEdits(doc?["fields"] as JsonObject) is { Count: > 0 } made) edits[e.Id] = made;
                 }
                 page = Text(o["nextPageToken"]);
                 if (page.Length == 0) break;
@@ -841,6 +848,8 @@ public sealed partial class Register
                 if (corrections == _corrections)
                 {
                     _index = index;
+                    _edits.Clear();
+                    foreach (var (id, made) in edits) _edits[id] = made;
                     TakeCorrections(index);
                     LastProblem = "";
                     return true;

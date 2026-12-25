@@ -180,6 +180,11 @@
                                         <Button x:Name="BtnRemoveShown" Style="{StaticResource Button.Ghost}" Click="BtnRemoveShown_Click" />
                                     </WrapPanel>
                                     <TextBlock x:Name="IssuedPreviewMsg" Style="{StaticResource Text.Note}" Margin="0,6,0,0" Visibility="Collapsed" />
+                                    <!-- each correction, newest first: when, by whom, and from what to what (Screen.EditsTold) -->
+                                    <StackPanel x:Name="IssuedEditsPanel" Margin="0,16,0,0" Visibility="Collapsed">
+                                        <TextBlock Text="What was changed" Style="{StaticResource Text.Label}" />
+                                        <TextBlock x:Name="IssuedEdits" Style="{StaticResource Text.Body}" TextWrapping="Wrap" />
+                                    </StackPanel>
                                     <!-- the boxes the issued ID is corrected in: what each says and refuses is Core's (Correction.cs) -->
                                     <StackPanel x:Name="CorrectionPanel" Margin="0,16,0,0" Visibility="Collapsed">
                                         <TextBlock x:Name="CorrectionHead" Style="{StaticResource Text.Title}" Margin="0,0,0,8" />

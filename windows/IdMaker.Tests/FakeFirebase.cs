@@ -134,7 +134,16 @@ internal sealed class FakeFirebase
     // the rules for a corrected one: whose it is, when it was issued and who issued it stay, and it says who corrected it
     private static bool MayCorrect(JsonObject was, JsonObject f, string who) =>
         new[] { "id", "year", "seq", "by", "byEmail", "issuedAt", "replacement" }.All(k => JsonNode.DeepEquals(was[k], f[k]))
-        && !(was.ContainsKey("kind") && !f.ContainsKey("kind")) && V(f, "editedBy") == who && V(f, "editedAt").EndsWith('Z');
+        && !(was.ContainsKey("kind") && !f.ContainsKey("kind")) && V(f, "editedBy") == who && V(f, "editedAt").EndsWith('Z') && KeepsEdits(was, f, who);
+
+    // every earlier correction stays as it was, and at most one is added, by whoever corrects it, at the time the document says
+    private static bool KeepsEdits(JsonObject was, JsonObject f, string who)
+    {
+        static JsonArray Edits(JsonObject d) => d["edits"]?["arrayValue"]?["values"] as JsonArray ?? new JsonArray();
+        var (old, now) = (Edits(was), Edits(f));
+        if (now.Count < old.Count || now.Count > old.Count + 1 || !old.Select((e, i) => JsonNode.DeepEquals(e, now[i])).All(same => same)) return false;
+        return now.Count == old.Count || now[^1]!["mapValue"]!["fields"] is JsonObject added && V(added, "by") == who && V(added, "at") == V(f, "editedAt");
+    }
 
     private HttpResponseMessage Commit(string body, string who)
     {

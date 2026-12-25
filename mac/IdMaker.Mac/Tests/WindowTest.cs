@@ -357,6 +357,7 @@ internal static class WindowTest
         var number = Naming.EmployeeId(ana.Year, 130);
         Check("the register has it under the new number only, with the name put right", firebase.Docs.Count == 1 && firebase.Get(number)?.Name == "Ana Reyes");
         Check($"its card shows what it says now (“{window.IssuedPreviewLine}”)", window.IssuedPreviewShown && window.IssuedPreviewLine == $"{number} · Ana Reyes");
+        Check($"and what was changed, from what to what (“{window.IssuedEditsLine}”)", window.IssuedEditsLine.EndsWith($"\nNumber: {ana.Id} → {number}\nFirst name: Anna → Ana"));
         Check($"and it says to print the card again (“{window.IssuedSaysLine}”)", window.IssuedSaysLine.Contains("press Print again"));
         Shoot(window, "issued-edited");
         window.Window.Close();

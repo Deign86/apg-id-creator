@@ -54,13 +54,19 @@ keystone/apg/idreg/APG-2026-124/replacements/20261201T020000000Z
 
 **No photograph and no signature.** Neither ever leaves the computer.
 
-Two more are there only once an issued ID has been corrected, and never on
+Three more are there only once an issued ID has been corrected, and never on
 a new document:
 
 | Field | What it says |
 | --- | --- |
 | `editedBy` | the account that last corrected it |
 | `editedAt` | when, ISO 8601, UTC |
+| `edits` | a list with one entry for each correction, oldest first: `at`, `by`, `byEmail`, and the fields it changed as they were (`was`) and as they became (`now`) |
+
+`edits` is only added to: a correction that drops or rewords an earlier
+entry is refused. It goes with the card to a new number, and is deleted with
+it. A correction made by v2.2.0 has no entry, so the app says that what the
+card said before was not kept.
 
 `kind` is for the attendance system, which keeps interns only: it is how
 a new intern can be added there from the register (not built yet, as of
@@ -167,7 +173,8 @@ What a change sends, which the rules check:
   away if it was not there), the words, `kind` added or changed but never
   taken away, and `editedBy` (the account asking) and `editedAt`.
 - **Another number:** a create of the new document (`exists: false`) with
-  `by` and `byEmail` of the account asking and no `editedBy` or `editedAt`,
+  `by` and `byEmail` of the account asking, no `editedBy` or `editedAt`, and
+  the old card's `edits` with this change added,
   a delete of the old one (with its `updateTime`), and the same pair for
   each replacement, whose `id`, `year` and `seq` follow the new number.
 - **Remove:** a delete of the document and of each replacement, each with

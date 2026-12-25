@@ -235,6 +235,8 @@ the left and click the card.
 - **Edit** opens its details: the name, the job, employee or intern, and
   the number. Change what is wrong and press **Save changes**. The app
   checks them as it does on a new card.
+- **What was changed** is listed under the card: each correction with its
+  date, who made it, and what each part said before and after.
 - **The card already printed does not change.** After saving, press
   **Print again** to make a new one, and take the old card back.
 - **Remove** deletes an ID issued by mistake. The app asks first: the
