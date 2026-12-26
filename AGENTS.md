@@ -105,6 +105,10 @@ tested (`--selftest`, `--windowtest`) and packaged in CI
 (`.github/workflows/mac.yml`). Done means these pass locally, the change
 is pushed, CI is watched, and anything it finds is fixed.
 
+To write, run or fix a window test, follow `.claude/skills/e2e/SKILL.md`.
+A new step, tool or message gets one on Windows and on the Mac, and a bug
+fix gets the test that would have caught it.
+
 `GATES.md` lists what the native rebuild had to prove and what is still
 waiting on a person with the hardware.
 
