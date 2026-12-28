@@ -38,7 +38,7 @@
                     <Image x:Name="BrandLogo" Source="pack://application:,,,/AlphaPremierIdMaker;component/AppIcon.png" Width="32" Height="32" Stretch="Uniform"
                            VerticalAlignment="Center" RenderOptions.BitmapScalingMode="HighQuality" />
                     <StackPanel Margin="10,0,0,0" VerticalAlignment="Center">
-                        <TextBlock Text="Alpha Premier" FontSize="13" Foreground="{DynamicResource Color.TextMuted}" />
+                        <TextBlock Text="Alpha Premier" FontSize="12" Foreground="{DynamicResource Color.TextMuted}" />
                         <TextBlock Text="ID Maker" FontSize="16" FontFamily="{StaticResource Font.Display}" Foreground="{DynamicResource Color.Text}" />
                     </StackPanel>
                 </StackPanel>
@@ -61,18 +61,24 @@
                             <UniformGrid x:Name="AppearanceChoices" Rows="1" SizeChanged="AppearanceChoices_SizeChanged">
                             <RadioButton x:Name="AppearSystem" GroupName="appearance" Style="{StaticResource Switch.Option}" Tag="system" Click="Appearance_Click"
                                          ToolTip="Match Windows" AutomationProperties.Name="Match Windows">
-                                <Path Data="M1.5,2.5 H14.5 V11 H1.5 Z M5.5,14 H10.5 M8,11 V14" Width="16" Height="16" StrokeThickness="1.5" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
-                                      Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}" />
+                                <Viewbox Width="20" Height="20">
+                                    <Path Style="{StaticResource Icon}" Data="M4,3 H20 A2,2 0 0 1 22,5 V15 A2,2 0 0 1 20,17 H4 A2,2 0 0 1 2,15 V5 A2,2 0 0 1 4,3 Z M8,21 H16 M12,17 V21"
+                                          Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}" />
+                                </Viewbox>
                             </RadioButton>
                             <RadioButton x:Name="AppearLight" GroupName="appearance" Style="{StaticResource Switch.Option}" Tag="light" Click="Appearance_Click"
                                          ToolTip="Light" AutomationProperties.Name="Light">
-                                <Path Data="M10.8,8 A2.8,2.8 0 1 1 5.2,8 A2.8,2.8 0 1 1 10.8,8 Z M8,1 V2.6 M8,13.4 V15 M1,8 H2.6 M13.4,8 H15 M3.05,3.05 L4.2,4.2 M11.8,11.8 L12.95,12.95 M3.05,12.95 L4.2,11.8 M11.8,4.2 L12.95,3.05" Width="16" Height="16" StrokeThickness="1.5" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
-                                      Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}" />
+                                <Viewbox Width="20" Height="20">
+                                    <Path Style="{StaticResource Icon}" Data="M16,12 A4,4 0 1 1 8,12 A4,4 0 1 1 16,12 Z M12,2 V4 M12,20 V22 M4.93,4.93 L6.34,6.34 M17.66,17.66 L19.07,19.07 M2,12 H4 M20,12 H22 M6.34,17.66 L4.93,19.07 M19.07,4.93 L17.66,6.34"
+                                          Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}" />
+                                </Viewbox>
                             </RadioButton>
                             <RadioButton x:Name="AppearDark" GroupName="appearance" Style="{StaticResource Switch.Option}" Tag="dark" Click="Appearance_Click"
                                          ToolTip="Dark" AutomationProperties.Name="Dark">
-                                <Path Data="M13.5,10 A6,6 0 1 1 6,2.5 A4.8,4.8 0 0 0 13.5,10 Z" Width="16" Height="16" StrokeThickness="1.5" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
-                                      Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}" />
+                                <Viewbox Width="20" Height="20">
+                                    <Path Style="{StaticResource Icon}" Data="M12,3 A6,6 0 0 0 21,12 A9,9 0 1 1 12,3 Z"
+                                          Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}" />
+                                </Viewbox>
                             </RadioButton>
                             </UniformGrid>
                         </Grid>
@@ -132,7 +138,13 @@
                                 </StackPanel>
                                 <StackPanel x:Name="RegisterSearch" Margin="0,0,0,12" Visibility="Collapsed">
                                     <TextBlock x:Name="LblIssuedSearch" Text="Find an ID by name or number" Style="{StaticResource Text.Label}" />
-                                    <TextBox x:Name="TxtIssuedSearch" Style="{StaticResource Input}" MaxLength="60" TextChanged="IssuedSearch_TextChanged" AutomationProperties.LabeledBy="{Binding ElementName=LblIssuedSearch}" />
+                                    <Grid>
+                                        <!-- the words start 32 in: the box's edge and WPF's own inset are the other 3 -->
+                                        <TextBox x:Name="TxtIssuedSearch" Style="{StaticResource Input}" Padding="29,8,10,8" MaxLength="60" TextChanged="IssuedSearch_TextChanged" AutomationProperties.LabeledBy="{Binding ElementName=LblIssuedSearch}" />
+                                        <Viewbox Width="16" Height="16" Margin="10,0,0,0" HorizontalAlignment="Left" VerticalAlignment="Center" IsHitTestVisible="False">
+                                            <Path Style="{StaticResource Icon}" Data="M19,11 A8,8 0 1 1 3,11 A8,8 0 1 1 19,11 Z M21,21 L16.7,16.7" Stroke="{DynamicResource Color.TextMuted}" />
+                                        </Viewbox>
+                                    </Grid>
                                 </StackPanel>
                                 <!--
                                   A table on the gold wash, like the Batch list: a tick to print it again
@@ -168,7 +180,7 @@
                                   their places are empty; they are taken again to print it.
                                 -->
                                 <StackPanel x:Name="IssuedPreviewPanel" Margin="0,16,0,0" Visibility="Collapsed">
-                                    <TextBlock x:Name="IssuedPreviewHead" Style="{StaticResource Text.Label}" />
+                                    <TextBlock x:Name="IssuedPreviewHead" Style="{StaticResource Text.Section}" />
                                     <Border HorizontalAlignment="Left" BorderBrush="{DynamicResource Color.CardEdge}" BorderThickness="1" Margin="0,6,0,0">
                                         <Image x:Name="IssuedPreviewImage" Width="180" Stretch="Uniform" />
                                     </Border>
@@ -182,7 +194,7 @@
                                     <TextBlock x:Name="IssuedPreviewMsg" Style="{StaticResource Text.Note}" Margin="0,6,0,0" Visibility="Collapsed" />
                                     <!-- each correction, newest first: when, by whom, and from what to what (Screen.EditsTold) -->
                                     <StackPanel x:Name="IssuedEditsPanel" Margin="0,16,0,0" Visibility="Collapsed">
-                                        <TextBlock Text="What was changed" Style="{StaticResource Text.Label}" />
+                                        <TextBlock Text="What was changed" Style="{StaticResource Text.Section}" />
                                         <TextBlock x:Name="IssuedEdits" Style="{StaticResource Text.Body}" TextWrapping="Wrap" />
                                     </StackPanel>
                                     <!-- the boxes the issued ID is corrected in: what each says and refuses is Core's (Correction.cs) -->
@@ -216,9 +228,9 @@
                                             <TextBlock x:Name="MsgEditTitle2" Style="{StaticResource Text.Error}" Margin="0,4,0,8" MinHeight="4" />
                                             <TextBlock x:Name="LblEditNumber" Text="Employee number" Style="{StaticResource Text.Label}" />
                                             <StackPanel Orientation="Horizontal">
-                                                <TextBlock x:Name="EditSeqPrefix" FontSize="16" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,8,0" />
+                                                <TextBlock x:Name="EditSeqPrefix" FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,8,0" />
                                                 <ComboBox x:Name="CmbEditYear" Style="{StaticResource Select}" Width="96" SelectionChanged="CmbEditYear_Changed" AutomationProperties.Name="Year of the employee number" />
-                                                <TextBlock Text="-" FontSize="16" FontWeight="SemiBold" VerticalAlignment="Center" Margin="8,0" />
+                                                <TextBlock Text="-" FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center" Margin="8,0" />
                                                 <TextBox x:Name="TxtEditSeq" Style="{StaticResource Input}" Width="90" MaxLength="4" Tag="Seq" TextChanged="Correction_TextChanged" LostFocus="Correction_LostFocus" AutomationProperties.LabeledBy="{Binding ElementName=LblEditNumber}" />
                                             </StackPanel>
                                             <TextBlock x:Name="MsgEditSeq" Style="{StaticResource Text.Error}" Margin="0,4,0,8" MinHeight="4" />
@@ -238,7 +250,7 @@
                                 </WrapPanel>
                                 <Border BorderBrush="{DynamicResource Color.Line}" BorderThickness="0,1,0,0" Margin="0,12,0,0" Padding="0,16,0,0">
                                     <StackPanel>
-                                        <TextBlock Text="Shared register" Style="{StaticResource Text.Label}" />
+                                        <TextBlock Text="Shared register" Style="{StaticResource Text.Section}" />
                                         <TextBlock x:Name="RegisterAccount" Style="{StaticResource Text.Note}" Margin="0,0,0,12" />
                                         <!-- asked once on each computer; the account is the one the CEO made in Keystone -->
                                         <StackPanel x:Name="SignInForm">
@@ -286,7 +298,7 @@
                                                 <Border x:Name="CsvMark" Grid.Column="0" Width="28" Height="28" CornerRadius="14" BorderThickness="1.5" Margin="0,0,12,0" VerticalAlignment="Center" Tag="1" />
                                                 <StackPanel Grid.Column="1" VerticalAlignment="Center">
                                                     <StackPanel Orientation="Horizontal">
-                                                        <TextBlock Text="The list" Style="{StaticResource Text.Label}" Margin="0" />
+                                                        <TextBlock Text="The list" Style="{StaticResource Text.Section}" Margin="0" />
                                                     </StackPanel>
                                                     <TextBlock x:Name="CsvMsg" Style="{StaticResource Text.Note}" Margin="0,2,0,0" />
                                                 </StackPanel>
@@ -304,7 +316,7 @@
                                                 <Border x:Name="PhotosMark" Grid.Column="0" Width="28" Height="28" CornerRadius="14" BorderThickness="1.5" Margin="0,0,12,0" VerticalAlignment="Center" Tag="2" />
                                                 <StackPanel Grid.Column="1" VerticalAlignment="Center">
                                                     <StackPanel Orientation="Horizontal">
-                                                        <TextBlock Text="The photos" Style="{StaticResource Text.Label}" Margin="0" />
+                                                        <TextBlock Text="The photos" Style="{StaticResource Text.Section}" Margin="0" />
                                                     </StackPanel>
                                                     <TextBlock x:Name="PhotosMsg" Style="{StaticResource Text.Note}" Margin="0,2,0,0" />
                                                 </StackPanel>
@@ -321,7 +333,7 @@
                                                 </Grid.ColumnDefinitions>
                                                 <Border x:Name="SigsMark" Grid.Column="0" Width="28" Height="28" CornerRadius="14" BorderThickness="1.5" Margin="0,0,12,0" VerticalAlignment="Center" Tag="3" />
                                                 <StackPanel Grid.Column="1" VerticalAlignment="Center">
-                                                    <TextBlock Text="Signatures" Style="{StaticResource Text.Label}" Margin="0" />
+                                                    <TextBlock Text="Signatures" Style="{StaticResource Text.Section}" Margin="0" />
                                                     <TextBlock x:Name="SigsMsg" Style="{StaticResource Text.Note}" Margin="0,2,0,0" />
                                                 </StackPanel>
                                                 <Button x:Name="BtnPickSigs" Grid.Column="2" Style="{StaticResource Button.Ghost}" Content="Choose" Click="BtnPickSigs_Click" Padding="14,8" Margin="8,0,0,0" VerticalAlignment="Center"
@@ -401,7 +413,7 @@
                                     </StackPanel>
 
                                     <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
-                                        <TextBlock Text="Use different artwork" Style="{StaticResource Text.Label}" Margin="0" VerticalAlignment="Center" />
+                                        <TextBlock Text="Use different artwork" Style="{StaticResource Text.Section}" Margin="0" VerticalAlignment="Center" />
                                         <Button Style="{StaticResource Button.Info}"
                                                 ToolTip="Both at 638 × 1011 pixels. TEMPLATE-SPEC.md has the full brief for the designer. The map stays where it is, so check it afterwards." />
                                     </StackPanel>
@@ -474,7 +486,7 @@
                                     <ScrollViewer MaxHeight="132" VerticalScrollBarVisibility="Auto" Focusable="False">
                                         <StackPanel x:Name="JobList" />
                                     </ScrollViewer>
-                                    <TextBlock x:Name="JobNote" FontSize="13" Foreground="{DynamicResource Color.StageMuted}" TextWrapping="Wrap" Margin="0,6,0,0" />
+                                    <TextBlock x:Name="JobNote" FontSize="12" Foreground="{DynamicResource Color.StageMuted}" TextWrapping="Wrap" Margin="0,6,0,0" />
                                 </StackPanel>
                             </Expander>
                             <Button x:Name="BtnCancelAdd" Style="{StaticResource Button.Ghost}" Content="Stop adding and go back to the print" Click="BtnCancelAdd_Click"
@@ -482,12 +494,12 @@
                         </StackPanel>
                     </Border>
 
-                    <TextBlock x:Name="Caption" DockPanel.Dock="Bottom" FontSize="13" Foreground="{DynamicResource Color.StageMuted}" TextAlignment="Center"
+                    <TextBlock x:Name="Caption" DockPanel.Dock="Bottom" FontSize="12" Foreground="{DynamicResource Color.StageMuted}" TextAlignment="Center"
                                TextWrapping="Wrap" Margin="0,10,0,0" />
 
                     <StackPanel x:Name="SheetNav" DockPanel.Dock="Bottom" Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,10,0,0" Visibility="Collapsed">
                         <Button x:Name="PrevPage" Style="{StaticResource Button.Ghost}" Content="Previous page" Click="PrevPage_Click" />
-                        <TextBlock x:Name="PreviewCaption" FontSize="13" Foreground="{DynamicResource Color.StageInk}" VerticalAlignment="Center" Margin="14,0" />
+                        <TextBlock x:Name="PreviewCaption" FontSize="12" Foreground="{DynamicResource Color.StageInk}" VerticalAlignment="Center" Margin="14,0" />
                         <Button x:Name="NextPage" Style="{StaticResource Button.Ghost}" Content="Next page" Click="NextPage_Click" />
                     </StackPanel>
 
@@ -513,7 +525,7 @@
                                         <Border BorderBrush="{DynamicResource Color.Strong}" BorderThickness="3" CornerRadius="4" />
                                     </Border>
                                     <Border x:Name="CardFocusTag" Background="{DynamicResource Color.Strong}" CornerRadius="4" Padding="7,1,7,2">
-                                        <TextBlock x:Name="CardFocusText" FontSize="15" FontWeight="SemiBold" Foreground="{DynamicResource Color.OnStrong}" />
+                                        <TextBlock x:Name="CardFocusText" FontSize="16" FontWeight="SemiBold" Foreground="{DynamicResource Color.OnStrong}" />
                                     </Border>
                                 </Canvas>
                                 <local:MapEditor x:Name="MapOverlay" Visibility="Collapsed" />
@@ -550,10 +562,10 @@
                     -->
                     <StackPanel DockPanel.Dock="Bottom" Margin="0,16,0,0">
                         <DockPanel LastChildFill="False">
-                            <Button x:Name="BtnBack" DockPanel.Dock="Left" Style="{StaticResource Button.Ghost}" Content="Back" Click="BtnBack_Click" MinWidth="124" FontSize="15" />
-                            <Button x:Name="BtnNext" DockPanel.Dock="Right" Style="{StaticResource Button.Primary}" Content="Next" Click="BtnNext_Click" MinWidth="124" FontSize="15" />
+                            <Button x:Name="BtnBack" DockPanel.Dock="Left" Style="{StaticResource Button.Ghost}" Content="Back" Click="BtnBack_Click" MinWidth="124" />
+                            <Button x:Name="BtnNext" DockPanel.Dock="Right" Style="{StaticResource Button.Primary}" Content="Next" Click="BtnNext_Click" MinWidth="124" />
                             <!-- one Save button; pressed, it offers the two ways to save, the PDF first (it is what is printed) -->
-                            <Button x:Name="BtnDownload" DockPanel.Dock="Right" Style="{StaticResource Button.Primary}" Click="BtnSave_Click" MinWidth="124" FontSize="15" Visibility="Collapsed"
+                            <Button x:Name="BtnDownload" DockPanel.Dock="Right" Style="{StaticResource Button.Primary}" Click="BtnSave_Click" MinWidth="124" Visibility="Collapsed"
                                     AutomationProperties.Name="Save: choose the PDF or pictures">
                                 <Button.ContextMenu>
                                     <ContextMenu x:Name="SaveMenu" Placement="Top" VerticalOffset="-6">
@@ -638,9 +650,9 @@
                                 <StackPanel x:Name="FieldNumber">
                                 <TextBlock x:Name="LblNumber" Style="{StaticResource Text.Title}" Text="Enter employee number" Margin="0,0,0,10" />
                                 <StackPanel Orientation="Horizontal">
-                                    <TextBlock x:Name="SeqPrefix" FontSize="16" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,8,0" />
+                                    <TextBlock x:Name="SeqPrefix" FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,8,0" />
                                     <ComboBox x:Name="CmbYear" Style="{StaticResource Select}" Width="96" SelectionChanged="CmbYear_Changed" GotKeyboardFocus="Number_FocusMoved" LostKeyboardFocus="Number_FocusMoved" AutomationProperties.Name="Year of issue" />
-                                    <TextBlock Text="-" FontSize="16" FontWeight="SemiBold" VerticalAlignment="Center" Margin="8,0" />
+                                    <TextBlock Text="-" FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center" Margin="8,0" />
                                     <TextBox x:Name="TxtSeq" Style="{StaticResource Input}" Width="110" MaxLength="4" TextChanged="TxtSeq_TextChanged" LostFocus="TxtSeq_LostFocus" GotKeyboardFocus="Number_FocusMoved"
                                              AutomationProperties.Name="Employee number" />
                                 </StackPanel>

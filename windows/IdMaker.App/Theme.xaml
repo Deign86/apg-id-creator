@@ -27,9 +27,12 @@
 
     <!--
       Type (company design system): Poppins for everything you read, Orbitron
-      only for the product's name and headings. Built into the program
-      (UiFonts), so nothing has to be installed. Four sizes (13, 14, 16, 20),
-      nothing smaller than 13.
+      only for the product's name. Built into the program (UiFonts), so
+      nothing has to be installed. Six sizes, as in every APG app: 28 for
+      what leads a screen, 20 for a step's title, 16 for a panel's, 14 for
+      text and a section's heading, 13 for fields, buttons and tables, 12
+      for notes, labels and table headings. Titles, headings and buttons are
+      600, quiet labels 500, text 400.
     -->
     <FontFamily x:Key="Font.Ui">pack://application:,,,/AlphaPremierIdMaker;component/UiFonts/#Poppins</FontFamily>
     <FontFamily x:Key="Font.Display">pack://application:,,,/AlphaPremierIdMaker;component/UiFonts/#Orbitron</FontFamily>
@@ -40,7 +43,7 @@
         <Setter Property="LineHeight" Value="20" />
     </Style>
     <Style x:Key="Text.Note" TargetType="TextBlock" BasedOn="{StaticResource Text.Body}">
-        <Setter Property="FontSize" Value="13" />
+        <Setter Property="FontSize" Value="12" />
         <Setter Property="LineHeight" Value="18" />
         <Setter Property="Foreground" Value="{DynamicResource Color.TextMuted}" />
     </Style>
@@ -57,31 +60,54 @@
         <Setter Property="Foreground" Value="{DynamicResource Color.Warning}" />
     </Style>
     <Style x:Key="Text.Label" TargetType="TextBlock">
+        <Setter Property="FontSize" Value="12" />
+        <Setter Property="FontWeight" Value="Medium" />
+        <Setter Property="Foreground" Value="{DynamicResource Color.Text}" />
+        <Setter Property="Margin" Value="0,0,0,6" />
+    </Style>
+    <!-- The heading of a section inside a form or a tool; a field's own name is Text.Label. -->
+    <Style x:Key="Text.Section" TargetType="TextBlock">
         <Setter Property="FontSize" Value="14" />
         <Setter Property="FontWeight" Value="SemiBold" />
         <Setter Property="Foreground" Value="{DynamicResource Color.Text}" />
         <Setter Property="Margin" Value="0,0,0,6" />
     </Style>
+    <!-- A row of a table or a list. -->
+    <Style x:Key="Text.Cell" TargetType="TextBlock" BasedOn="{StaticResource Text.Body}">
+        <Setter Property="FontSize" Value="13" />
+    </Style>
     <Style x:Key="Text.Heading" TargetType="TextBlock">
-        <Setter Property="FontFamily" Value="{StaticResource Font.Display}" />
         <Setter Property="FontSize" Value="20" />
-        <Setter Property="FontWeight" Value="Normal" />
+        <Setter Property="FontWeight" Value="SemiBold" />
         <Setter Property="Foreground" Value="{DynamicResource Color.Text}" />
         <Setter Property="TextWrapping" Value="Wrap" />
         <Setter Property="Margin" Value="0,0,0,16" />
     </Style>
     <Style x:Key="Text.Title" TargetType="TextBlock">
-        <Setter Property="FontFamily" Value="{StaticResource Font.Display}" />
         <Setter Property="FontSize" Value="16" />
-        <Setter Property="FontWeight" Value="Normal" />
+        <Setter Property="FontWeight" Value="SemiBold" />
         <Setter Property="Foreground" Value="{DynamicResource Color.Text}" />
     </Style>
     <!-- A section's label and a table's headings: small, in gold. -->
     <Style x:Key="Text.Kicker" TargetType="TextBlock">
-        <Setter Property="FontSize" Value="13" />
+        <Setter Property="FontSize" Value="12" />
         <Setter Property="FontWeight" Value="SemiBold" />
         <Setter Property="Foreground" Value="{DynamicResource Color.Kicker}" />
     </Style>
+    <!--
+      Icons, as in every APG app: line drawings (Lucide) on a 24-unit grid,
+      1.75 thick, in a Viewbox of 16 beside words or 20 on their own, which
+      scales the line with the drawing.
+    -->
+    <Style x:Key="Icon" TargetType="Path">
+        <Setter Property="Width" Value="24" />
+        <Setter Property="Height" Value="24" />
+        <Setter Property="StrokeThickness" Value="1.75" />
+        <Setter Property="StrokeLineJoin" Value="Round" />
+        <Setter Property="StrokeStartLineCap" Value="Round" />
+        <Setter Property="StrokeEndLineCap" Value="Round" />
+    </Style>
+
     <!-- Closes a header standing on the page: one gold hairline that fades out to the right. -->
     <Style x:Key="Rule.GoldFade" TargetType="Border">
         <Setter Property="Height" Value="1" />
@@ -98,7 +124,7 @@
 
     <!-- Buttons. Every one is at least 40 high, so it can be hit without aiming. -->
     <Style x:Key="Button.Base" TargetType="ButtonBase">
-        <Setter Property="FontSize" Value="14" />
+        <Setter Property="FontSize" Value="13" />
         <Setter Property="FontWeight" Value="SemiBold" />
         <Setter Property="MinHeight" Value="40" />
         <Setter Property="Padding" Value="16,8" />
@@ -300,10 +326,11 @@
             <Setter.Value>
                 <ControlTemplate TargetType="ButtonBase">
                     <Grid Background="Transparent">
-                        <Border x:Name="Ring" Width="18" Height="18" CornerRadius="9" BorderThickness="1.5"
-                                BorderBrush="{TemplateBinding Foreground}" HorizontalAlignment="Center" VerticalAlignment="Center">
-                            <TextBlock Text="i" FontSize="13" FontWeight="Bold" FontStyle="Italic" FontFamily="Georgia"
-                                       Foreground="{TemplateBinding Foreground}" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="0,-1,1,0" />
+                        <Border x:Name="Ring" Width="20" Height="20" CornerRadius="10" HorizontalAlignment="Center" VerticalAlignment="Center">
+                            <Viewbox Width="20" Height="20">
+                                <Path Style="{StaticResource Icon}" Data="M22,12 A10,10 0 1 1 2,12 A10,10 0 1 1 22,12 Z M12,16 V12 M12,8 H12.01"
+                                      Stroke="{TemplateBinding Foreground}" />
+                            </Viewbox>
                         </Border>
                     </Grid>
                     <ControlTemplate.Triggers>
@@ -357,7 +384,7 @@
 
     <!-- A choice among a few: job titles, card side, print layout. A real radio button underneath, so arrow keys work. -->
     <Style x:Key="Chip" TargetType="RadioButton">
-        <Setter Property="FontSize" Value="14" />
+        <Setter Property="FontSize" Value="13" />
         <Setter Property="MinHeight" Value="40" />
         <Setter Property="Padding" Value="14,8" />
         <Setter Property="Margin" Value="0,0,8,8" />
@@ -565,7 +592,7 @@
     </Style>
 
     <Style x:Key="Input" TargetType="TextBox">
-        <Setter Property="FontSize" Value="15" />
+        <Setter Property="FontSize" Value="13" />
         <Setter Property="MinHeight" Value="40" />
         <Setter Property="Padding" Value="10,8" />
         <Setter Property="VerticalContentAlignment" Value="Center" />
@@ -606,7 +633,7 @@
 
     <!-- The password for the shared register. The same field as Input: WPF's own stays light grey in dark mode. -->
     <Style x:Key="Input.Password" TargetType="PasswordBox">
-        <Setter Property="FontSize" Value="15" />
+        <Setter Property="FontSize" Value="13" />
         <Setter Property="MinHeight" Value="40" />
         <Setter Property="Padding" Value="10,8" />
         <Setter Property="VerticalContentAlignment" Value="Center" />
@@ -639,12 +666,11 @@
     <Style x:Key="Input.Multiline" TargetType="TextBox" BasedOn="{StaticResource Input}">
         <Setter Property="VerticalContentAlignment" Value="Top" />
         <Setter Property="FontFamily" Value="Consolas" />
-        <Setter Property="FontSize" Value="13" />
     </Style>
 
     <!-- A drop-down list. Drawn here, not by WPF, so it is dark in dark mode too. -->
     <Style x:Key="Select" TargetType="ComboBox">
-        <Setter Property="FontSize" Value="14" />
+        <Setter Property="FontSize" Value="13" />
         <Setter Property="MinHeight" Value="40" />
         <Setter Property="Padding" Value="12,8,36,8" />
         <Setter Property="Foreground" Value="{DynamicResource Color.Text}" />
@@ -660,8 +686,9 @@
                                 <ControlTemplate TargetType="ToggleButton">
                                     <Border x:Name="Chrome" Background="{DynamicResource Color.Field}" BorderBrush="{DynamicResource Color.ControlBorder}"
                                             BorderThickness="1" CornerRadius="8" SnapsToDevicePixels="True">
-                                        <Path HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,14,0" Data="M0,0 L5,5 L10,0"
-                                              Stroke="{DynamicResource Color.TextMuted}" StrokeThickness="1.6" />
+                                        <Viewbox Width="16" Height="16" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,10,0">
+                                            <Path Style="{StaticResource Icon}" Data="M6,9 L12,15 L18,9" Stroke="{DynamicResource Color.TextMuted}" />
+                                        </Viewbox>
                                     </Border>
                                     <ControlTemplate.Triggers>
                                         <Trigger Property="IsMouseOver" Value="True">
@@ -747,7 +774,7 @@
 
     <!-- A tick box. -->
     <Style x:Key="Check" TargetType="CheckBox">
-        <Setter Property="FontSize" Value="14" />
+        <Setter Property="FontSize" Value="13" />
         <Setter Property="MinHeight" Value="32" />
         <Setter Property="Cursor" Value="Hand" />
         <Setter Property="Foreground" Value="{DynamicResource Color.Text}" />
@@ -796,13 +823,13 @@
                                 <ControlTemplate TargetType="ToggleButton">
                                     <Border Background="Transparent" Padding="0,8">
                                         <StackPanel Orientation="Horizontal">
-                                            <Path x:Name="Chevron" Data="M0,0 L5,5 L0,10" Stroke="{DynamicResource Color.TextMuted}" StrokeThickness="1.8"
-                                                  VerticalAlignment="Center" Width="7" Height="11" RenderTransformOrigin="0.5,0.5">
-                                                <Path.RenderTransform>
+                                            <Viewbox x:Name="Chevron" Width="16" Height="16" VerticalAlignment="Center" RenderTransformOrigin="0.5,0.5">
+                                                <Viewbox.RenderTransform>
                                                     <RotateTransform Angle="0" />
-                                                </Path.RenderTransform>
-                                            </Path>
-                                            <ContentPresenter Margin="10,0,0,0" VerticalAlignment="Center" RecognizesAccessKey="True" />
+                                                </Viewbox.RenderTransform>
+                                                <Path Style="{StaticResource Icon}" Data="M9,18 L15,12 L9,6" Stroke="{DynamicResource Color.TextMuted}" />
+                                            </Viewbox>
+                                            <ContentPresenter Margin="6,0,0,0" VerticalAlignment="Center" RecognizesAccessKey="True" />
                                         </StackPanel>
                                     </Border>
                                     <ControlTemplate.Triggers>
@@ -956,7 +983,7 @@
     <Style TargetType="ToolTip">
         <Setter Property="FontFamily" Value="{StaticResource Font.Ui}" />
         <Setter Property="Foreground" Value="{DynamicResource Color.Text}" />
-        <Setter Property="FontSize" Value="13" />
+        <Setter Property="FontSize" Value="12" />
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="ToolTip">
@@ -985,7 +1012,7 @@
     <Style x:Key="ToolTip.Note" TargetType="ToolTip">
         <Setter Property="FontFamily" Value="{StaticResource Font.Ui}" />
         <Setter Property="Foreground" Value="{DynamicResource Color.Text}" />
-        <Setter Property="FontSize" Value="13" />
+        <Setter Property="FontSize" Value="12" />
         <Setter Property="HasDropShadow" Value="False" />
         <Setter Property="Placement" Value="Bottom" />
         <Setter Property="VerticalOffset" Value="4" />
@@ -997,7 +1024,7 @@
                         <ContentPresenter>
                             <ContentPresenter.Resources>
                                 <DataTemplate DataType="{x:Type sys:String}">
-                                    <TextBlock Text="{Binding}" TextWrapping="Wrap" LineHeight="19" />
+                                    <TextBlock Text="{Binding}" TextWrapping="Wrap" LineHeight="18" />
                                 </DataTemplate>
                             </ContentPresenter.Resources>
                         </ContentPresenter>
@@ -1028,10 +1055,10 @@
                 <ControlTemplate TargetType="ButtonBase">
                     <Border x:Name="Chrome" Background="Transparent" BorderBrush="{DynamicResource Color.Warning}" BorderThickness="1" CornerRadius="8" Padding="{TemplateBinding Padding}">
                         <StackPanel Orientation="Horizontal">
-                            <Grid Width="18" Height="16" VerticalAlignment="Center">
-                                <Path Data="M9,1.5 L17,15 L1,15 Z" Stroke="{TemplateBinding Foreground}" StrokeThickness="1.6" StrokeLineJoin="Round" />
-                                <TextBlock Text="!" FontSize="11" FontWeight="Bold" Foreground="{TemplateBinding Foreground}" HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,0" />
-                            </Grid>
+                            <Viewbox Width="16" Height="16" VerticalAlignment="Center">
+                                <Path Style="{StaticResource Icon}" Data="M21.73,18 L13.73,4 A2,2 0 0 0 10.25,4 L2.25,18 A2,2 0 0 0 4,21 H20 A2,2 0 0 0 21.73,18 Z M12,9 V13 M12,17 H12.01"
+                                      Stroke="{TemplateBinding Foreground}" />
+                            </Viewbox>
                             <ContentPresenter Margin="8,0,0,0" VerticalAlignment="Center" />
                         </StackPanel>
                     </Border>
@@ -1065,7 +1092,7 @@
 
     <Style TargetType="MenuItem">
         <Setter Property="Foreground" Value="{DynamicResource Color.Text}" />
-        <Setter Property="FontSize" Value="14" />
+        <Setter Property="FontSize" Value="13" />
         <Setter Property="Cursor" Value="Hand" />
         <Setter Property="Template">
             <Setter.Value>

@@ -289,8 +289,7 @@ rules `Theme.xaml` and `MainWindow.xaml` are held to, so the next change
 keeps them:
 
 - **Type.** Poppins for everything you read; Orbitron only for the
-  product's name and headings (`Text.Heading`, `Text.Title`, the signing
-  screen's). Both are built into the program (`UiFonts/`), so nothing is
+  product's name. Both are built into the program (`UiFonts/`), so nothing is
   installed. Counts use even-width figures.
 - **Colour.** Dark mode is the design system's palette: warm black
   surfaces, warm white text. Light mode keeps light surfaces and the same
@@ -339,7 +338,15 @@ keeps them:
   foot, the gold button at the right. On the check step that button is
   Save the PDF, then Start a new ID.
 - **One radius family:** panels 12, controls 8, small marks 4.
-- **Four type sizes:** 13, 14, 16, 20. Fields are 40 high and 20 apart.
+- **Six type sizes:** 28 leads a screen (the signing screen), 20 a step's
+  title, 16 a panel's, 14 text and a section's heading, 13 fields, buttons
+  and tables, 12 notes, labels and table headings. Titles, headings and
+  buttons are 600, field labels 500, text 400. Fields are 40 high and 20
+  apart.
+- **One icon set:** line drawings on a 24-unit grid, 1.75 thick (`Icon`),
+  16 beside words and 20 on their own. A box that finds things has a
+  magnifier at its left. The tick in a box or a chosen option is a mark,
+  not an icon.
 - **It fits a 150% laptop.** The window opens no bigger than the screen's
   working area (`FitScreen`): on a 1920 × 1080 laptop at 150% that is
   about 1280 × 672, and every step and tool shows without the page
