@@ -130,7 +130,7 @@ public sealed class SignaturePad : FrameworkElement
         if (!all.Any(s => s.Count > 0))
         {
             var text = new FormattedText(Hint, System.Globalization.CultureInfo.CurrentUICulture, FlowDirection.LeftToRight,
-                new Typeface("Segoe UI"), Math.Max(13, ActualHeight / 9), HintBrush, VisualTreeHelper.GetDpi(this).PixelsPerDip);
+                new Typeface(System.Windows.Documents.TextElement.GetFontFamily(this), FontStyles.Normal, FontWeights.Normal, FontStretches.Normal), Math.Max(13, ActualHeight / 9), HintBrush, VisualTreeHelper.GetDpi(this).PixelsPerDip);
             dc.DrawText(text, new Point((ActualWidth - text.Width) / 2, y - text.Height - ActualHeight * 0.06));
             return;
         }

@@ -131,11 +131,12 @@
                                     <TextBlock x:Name="RefusedNote" Style="{StaticResource Text.Error}" AutomationProperties.LiveSetting="Assertive" />
                                     <Button x:Name="BtnRefusedDone" Style="{StaticResource Button.Ghost}" Content="These cards are dealt with" Click="BtnRefusedDone_Click" HorizontalAlignment="Left" Margin="0,8,0,0" />
                                 </StackPanel>
-                                <StackPanel Orientation="Horizontal" Margin="0,0,0,12">
-                                    <TextBlock x:Name="RegisterNote" Style="{StaticResource Text.Note}" VerticalAlignment="Center" />
-                                    <Button Style="{StaticResource Button.Info}"
+                                <!-- the words wrap before the "i" is pushed off the edge -->
+                                <DockPanel x:Name="RegisterNoteRow" HorizontalAlignment="Left" Margin="0,0,0,12">
+                                    <Button DockPanel.Dock="Right" Style="{StaticResource Button.Info}"
                                             ToolTip="Every card you save is listed here and also written to the shared register, which is what the duplicate check reads." />
-                                </StackPanel>
+                                    <TextBlock x:Name="RegisterNote" Style="{StaticResource Text.Note}" VerticalAlignment="Center" />
+                                </DockPanel>
                                 <StackPanel x:Name="RegisterSearch" Margin="0,0,0,12" Visibility="Collapsed">
                                     <TextBlock x:Name="LblIssuedSearch" Text="Find an ID by name or number" Style="{StaticResource Text.Label}" />
                                     <Grid>
@@ -432,7 +433,10 @@
                                         <Button x:Name="BtnTplDone" Style="{StaticResource Button.Strong}" Content="Keep this map" Click="BtnTplDone_Click" Margin="0,0,8,8" />
                                         <Button x:Name="BtnTplCancel" Style="{StaticResource Button.Ghost}" Content="Discard changes" Click="BtnTplCancel_Click" Margin="0,0,8,8" />
                                     </WrapPanel>
-                                    <Button x:Name="BtnTplDefaults" Style="{StaticResource Button.Link}" Content="Put the boxes back where the built-in design has them" Click="BtnTplDefaults_Click" Margin="-8,4,0,0" />
+                                    <Button x:Name="BtnTplDefaults" Style="{StaticResource Button.Link}" Click="BtnTplDefaults_Click" Margin="-8,4,0,0"
+                                            AutomationProperties.Name="Put the boxes back where the built-in design has them">
+                                        <TextBlock Text="Put the boxes back where the built-in design has them" TextWrapping="Wrap" />
+                                    </Button>
                                 </StackPanel>
 
                                 <TextBlock x:Name="DesignMsg" Style="{StaticResource Text.Note}" Margin="0,12,0,0" AutomationProperties.LiveSetting="Polite" />

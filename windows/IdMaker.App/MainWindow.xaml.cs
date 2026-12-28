@@ -493,14 +493,16 @@ public partial class MainWindow : Window
     /* ---- the step chips ------------------------------------------- */
 
     // Shares of the bar, so the rules over the steps line up; each step shows its
-    // short name (Session.Steps). Signature, the longest, has a fifth more than the
-    // others, or its name is cut short when it is bold with its lock.
+    // short name (Session.Steps). A share is as wide as its name needs in bold with
+    // its lock, with about as much to spare in each.
+    private static readonly double[] StepShares = { 1, 1.7, 1.3, 1.8, 1.4 };
+
     private void BuildStepChips()
     {
         for (var i = 0; i < Session.Steps.Length; i++)
         {
             var index = i;
-            StepsBar.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(StepPanels[i] == StepSign ? 1.2 : 1, GridUnitType.Star) });
+            StepsBar.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(StepShares[i], GridUnitType.Star) });
             var chip = new Button { Style = Theme.Style("Step") };
             Grid.SetColumn(chip, i);
             chip.Click += (_, _) => AfterMove(_session.StepIndex, _session.ChipPressed(index));

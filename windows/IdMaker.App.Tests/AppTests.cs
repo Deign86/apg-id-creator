@@ -1089,14 +1089,6 @@ public class WindowTests
             Assert.Equal(window.Session.SignatureSize, window.Session.CardData().SignatureSize);
             Shoot(window, "step-4-signature-size");
 
-            // every step's name, with its lock when it has one, shows whole on the bar
-            foreach (var chip in window.StepsBar.Children.OfType<Button>())
-            {
-                if (chip.Content is not StackPanel locked) continue;
-                var wide = locked.Children.OfType<FrameworkElement>().Sum(e => e.ActualWidth + e.Margin.Left + e.Margin.Right);
-                Assert.True(wide <= chip.ActualWidth, $"{wide:0.0} wide in {chip.ActualWidth:0.0}");
-            }
-
             // the wheel over the card: down is smaller, a tenth at a time
             window.CardSurface.RaiseEvent(new MouseWheelEventArgs(Mouse.PrimaryDevice, 0, -120) { RoutedEvent = UIElement.MouseWheelEvent });
             Assert.Equal(Math.Round(window.Session.SignatureLargest - 0.1, 2), window.Session.SignatureSize, 9);
@@ -1313,7 +1305,20 @@ public class WindowTests
     private static void Shoot(Window window, string name)
     {
         window.UpdateLayout();
+        if (window is MainWindow main) NothingIsCutOff(main, name);
         ImageFiles.SavePng(Snapshot(window), Path.Combine(Files.ReportDirectory, name + ".png"));
+    }
+
+    /// <summary>In every picture: each step's name shows whole on the bar beside its lock, and the "i" over the issued IDs is not pushed off the edge.</summary>
+    private static void NothingIsCutOff(MainWindow window, string picture)
+    {
+        foreach (var chip in window.StepsBar.Children.OfType<Button>())
+        {
+            if (chip.Content is not StackPanel locked) continue;
+            var wide = locked.Children.OfType<FrameworkElement>().Sum(e => e.ActualWidth + e.Margin.Left + e.Margin.Right);
+            Assert.True(wide <= chip.ActualWidth, $"{picture}: a step's name is {wide:0.0} wide in {chip.ActualWidth:0.0}");
+        }
+        Assert.True(LayoutInformation.GetLayoutClip(window.RegisterNoteRow) is null, $"{picture}: the \"i\" over the issued IDs is cut off");
     }
 
     private static BitmapSource Snapshot(Window window)
