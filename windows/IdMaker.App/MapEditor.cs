@@ -53,7 +53,7 @@ public sealed class MapEditor : Canvas
         foreach (var (key, label) in Placeholders)
         {
             var shape = new Polygon { Fill = new SolidColorBrush(Color.FromArgb(0x2E, 0xD4, 0xAF, 0x37)), IsHitTestVisible = false };
-            var tagText = new TextBlock { Text = label, FontSize = 13 };
+            var tagText = new TextBlock { Text = label, FontSize = 12 };
             Theme.Paint(tagText, TextBlock.ForegroundProperty, "Color.TrayInk");
             var tag = new Border
             {

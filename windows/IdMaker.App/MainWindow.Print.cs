@@ -191,7 +191,7 @@ public partial class MainWindow
                 var row = new DockPanel { Margin = new Thickness(0, 2, 0, 2) };
                 if (c.Current)
                 {
-                    var tag = new TextBlock { Text = "on screen", FontSize = 13, VerticalAlignment = VerticalAlignment.Center };
+                    var tag = new TextBlock { Text = "on screen", FontSize = 12, VerticalAlignment = VerticalAlignment.Center };
                     Theme.Paint(tag, TextBlock.ForegroundProperty, "Color.StageMuted");
                     DockPanel.SetDock(tag, Dock.Right);
                     row.Children.Add(tag);
@@ -207,7 +207,7 @@ public partial class MainWindow
                 }
                 var who = new TextBlock
                 {
-                    Text = c.Text, FontSize = 14,
+                    Text = c.Text, FontSize = 13,
                     VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis, ToolTip = c.ToolTip,
                 };
                 Theme.Paint(who, TextBlock.ForegroundProperty, "Color.StageInk");
@@ -232,13 +232,9 @@ public partial class MainWindow
     {
         var label = new StackPanel { Orientation = Orientation.Horizontal };
         label.Children.Add(new TextBlock { Text = "Save", VerticalAlignment = VerticalAlignment.Center });
-        var arrow = new System.Windows.Shapes.Path
-        {
-            Data = System.Windows.Media.Geometry.Parse("M0,5 L5,0 L10,5"), StrokeThickness = 1.6, Width = 10, Height = 6,
-            Margin = new Thickness(10, 1, 0, 0), VerticalAlignment = VerticalAlignment.Center,
-        };
         // the arrow points up: the choices open above the button, at the foot of the form
-        arrow.SetResourceReference(System.Windows.Shapes.Shape.StrokeProperty, "Color.OnAccent");
+        var arrow = Theme.Icon("M18,15 L12,9 L6,15", "Color.OnAccent");
+        arrow.Margin = new Thickness(6, 0, 0, 0);
         label.Children.Add(arrow);
         return label;
     }
@@ -459,7 +455,8 @@ public partial class MainWindow
 
     // What the four columns need side by side while the map is dragged: the
     // rail, the tool, the least the card can be shown in, and the form.
-    private const double RoomForAllFour = 176 + 12 + 340 + 12 + 300 + 12 + 440;
+    private const double DrawerWide = 340;
+    private const double RoomForAllFour = 176 + 12 + DrawerWide + 12 + 300 + 12 + 440;
 
     /// <summary>
     /// A tool opens over the card, on a veil that dims it, so nothing else on
@@ -473,6 +470,8 @@ public partial class MainWindow
         var beside = _tool is not null && EditingMap;
         Grid.SetColumn(Drawer, beside ? 1 : 2);
         Drawer.Margin = beside ? new Thickness(0, 0, 12, 0) : new Thickness(12);
+        // on a screen too small for the window's own least width it gives way, rather than being cut off at its right edge
+        Drawer.Width = beside || Columns.ActualWidth <= 0 ? DrawerWide : Math.Clamp(Columns.ActualWidth - (176 + 12) - (12 + 440) - 24, 0, DrawerWide);
         Drawer.HorizontalAlignment = beside ? HorizontalAlignment.Stretch : HorizontalAlignment.Left;
         // the veil goes with the tool; while the tool slides out, PutToolAway fades it
         if (_tool is not null) Show(Veil, !beside);
@@ -559,12 +558,12 @@ public partial class MainWindow
             row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(120) });
             row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             var number = new StackPanel { Margin = new Thickness(0, 0, 8, 0) };
-            number.Children.Add(new TextBlock { Text = e.Head, Style = Theme.Style("Text.Body"), FontWeight = FontWeights.SemiBold });
+            number.Children.Add(new TextBlock { Text = e.Head, Style = Theme.Style("Text.Cell"), FontWeight = FontWeights.SemiBold });
             number.Children.Add(new TextBlock { Text = e.When, Style = Theme.Style("Text.Note") });
             // the name, and the position under it in the quieter colour: one line each reads at a glance
             var who = new StackPanel();
             var split = e.Detail.IndexOf(" · ", StringComparison.Ordinal);
-            who.Children.Add(new TextBlock { Text = split < 0 ? e.Detail : e.Detail[..split], Style = Theme.Style("Text.Body") });
+            who.Children.Add(new TextBlock { Text = split < 0 ? e.Detail : e.Detail[..split], Style = Theme.Style("Text.Cell") });
             if (split >= 0) who.Children.Add(new TextBlock { Text = e.Detail[(split + 3)..], Style = Theme.Style("Text.Note") });
             Grid.SetColumn(who, 1);
             row.Children.Add(number);
@@ -1040,7 +1039,7 @@ public partial class MainWindow
         {
             var (tone, head, text) = Screen.BatchRow(sum.Rows[i]);
             var row = new StackPanel();
-            row.Children.Add(new TextBlock { Text = head, Style = Theme.Style("Text.Body"), FontWeight = FontWeights.SemiBold });
+            row.Children.Add(new TextBlock { Text = head, Style = Theme.Style("Text.Cell"), FontWeight = FontWeights.SemiBold });
             // a coloured dot and the words: the words say which it is; the colour only agrees with them
             var status = new DockPanel();
             var dot = StatusDot(tone == Tone.Note ? "Color.Success" : tone == Tone.Warning ? "Color.Warning" : "Color.Danger");

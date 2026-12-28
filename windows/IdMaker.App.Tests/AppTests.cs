@@ -652,6 +652,11 @@ public class WindowTests
             Assert.True(window.BtnReprintShown.IsEnabled);
             Shoot(window, "issued-preview");
 
+            // typed words keep clear of the magnifier
+            window.TxtIssuedSearch.Text = "Ana";
+            Shoot(window, "issued-search");
+            window.TxtIssuedSearch.Text = "";
+
             // printing it again fills the form and opens the photo
             Click(window.BtnReprintShown);
             Assert.Equal((int)Step.Photo, window.Session.StepIndex);
@@ -906,6 +911,9 @@ public class WindowTests
             Assert.NotNull(window.PhotoThumb.Source);
             Assert.Equal(Visibility.Visible, window.AdjustBox.Visibility);
             Shoot(window, "step-3-photo");
+            window.AdjustBox.IsExpanded = true;
+            Shoot(window, "step-3-photo-adjust");
+            window.AdjustBox.IsExpanded = false;
             Click(window.BtnNext);
             Assert.Equal((int)Step.Sign, window.Session.StepIndex);
 
@@ -934,6 +942,8 @@ public class WindowTests
         var pdf = Path.Combine(folder, "out", "card.pdf");
         Directory.CreateDirectory(Path.GetDirectoryName(pdf)!);
         Ui.Run(() => { Assert.NotNull(window.SheetImage.Source); Shoot(window, "step-5-check"); });
+        // the warning about a photo, put up only for its picture: the example photo has nothing wrong with it
+        Ui.Run(() => { window.ReviewWarning.Visibility = Visibility.Visible; Shoot(window, "step-5-warning"); window.ReviewWarning.Visibility = Visibility.Collapsed; });
         await Ui.RunAsync(() => window.SavePrint(pdf));
 
         Assert.True(File.Exists(pdf));
@@ -1115,6 +1125,7 @@ public class WindowTests
                 Assert.Equal(Visibility.Visible, window.Drawer.Visibility);
                 Assert.Equal(Visibility.Visible, panel.Visibility);
                 Assert.True(rail.IsChecked);
+                if (rail == window.RailBatch) Shoot(window, "tool-batch");
             }
 
             // the map: open it, move the QR box, keep it
@@ -1123,6 +1134,7 @@ public class WindowTests
             Assert.False(window.FormPanel.IsEnabled);                 // the form stands down while boxes are dragged
             window.Templates.SetBox(BoxKey.Qr, new RectMm(40, 2, 9, 9));
             window.MapOverlay.Refresh();
+            Shoot(window, "tool-map");
             Click(window.BtnTplDone);
             Assert.Equal(Visibility.Collapsed, window.MapOverlay.Visibility);
             Assert.True(window.FormPanel.IsEnabled);
@@ -1178,6 +1190,8 @@ public class WindowTests
                 Assert.Equal(form, Place(window.FormPanel));
             }
             Shoot(window, "tool-over-card");
+            // the tool is never cut off at its edge, however small the screen
+            Assert.Null(System.Windows.Controls.Primitives.LayoutInformation.GetLayoutClip(window.Drawer));
 
             // a click on the dimmed card puts the tool away
             window.Veil.RaiseEvent(new MouseButtonEventArgs(Mouse.PrimaryDevice, 0, MouseButton.Left) { RoutedEvent = UIElement.MouseLeftButtonDownEvent });
@@ -1291,7 +1305,20 @@ public class WindowTests
     private static void Shoot(Window window, string name)
     {
         window.UpdateLayout();
+        if (window is MainWindow main) NothingIsCutOff(main, name);
         ImageFiles.SavePng(Snapshot(window), Path.Combine(Files.ReportDirectory, name + ".png"));
+    }
+
+    /// <summary>In every picture: each step's name shows whole on the bar beside its lock, and the "i" over the issued IDs is not pushed off the edge.</summary>
+    private static void NothingIsCutOff(MainWindow window, string picture)
+    {
+        foreach (var chip in window.StepsBar.Children.OfType<Button>())
+        {
+            if (chip.Content is not StackPanel locked) continue;
+            var wide = locked.Children.OfType<FrameworkElement>().Sum(e => e.ActualWidth + e.Margin.Left + e.Margin.Right);
+            Assert.True(wide <= chip.ActualWidth, $"{picture}: a step's name is {wide:0.0} wide in {chip.ActualWidth:0.0}");
+        }
+        Assert.True(LayoutInformation.GetLayoutClip(window.RegisterNoteRow) is null, $"{picture}: the \"i\" over the issued IDs is cut off");
     }
 
     private static BitmapSource Snapshot(Window window)
@@ -1376,6 +1403,7 @@ public class WindowTests
             sign.Show();
             Assert.Equal(WindowState.Maximized, sign.WindowState);
             Assert.Equal(WindowStyle.None, sign.WindowStyle);
+            Shoot(sign, "signing-window");
             sign.Close();
             Assert.Null(sign.Result);
             // one sentence either way, never an empty line

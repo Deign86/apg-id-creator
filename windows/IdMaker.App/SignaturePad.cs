@@ -130,7 +130,7 @@ public sealed class SignaturePad : FrameworkElement
         if (!all.Any(s => s.Count > 0))
         {
             var text = new FormattedText(Hint, System.Globalization.CultureInfo.CurrentUICulture, FlowDirection.LeftToRight,
-                new Typeface("Segoe UI"), Math.Max(13, ActualHeight / 9), HintBrush, VisualTreeHelper.GetDpi(this).PixelsPerDip);
+                new Typeface(System.Windows.Documents.TextElement.GetFontFamily(this), FontStyles.Normal, FontWeights.Normal, FontStretches.Normal), Math.Max(13, ActualHeight / 9), HintBrush, VisualTreeHelper.GetDpi(this).PixelsPerDip);
             dc.DrawText(text, new Point((ActualWidth - text.Width) / 2, y - text.Height - ActualHeight * 0.06));
             return;
         }
@@ -291,12 +291,11 @@ public sealed class SignWindow : Window
         var heading = new TextBlock
         {
             Text = string.IsNullOrWhiteSpace(signerName) ? "Sign here" : $"{signerName}, sign here",
-            FontSize = 28, FontWeight = FontWeights.Normal,
+            FontSize = 28, FontWeight = FontWeights.SemiBold,
             HorizontalAlignment = HorizontalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis,
         };
-        _status.FontSize = 15;
+        _status.FontSize = 16;
         Theme.Paint(heading, TextBlock.ForegroundProperty, "Color.TrayInk");
-        heading.SetResourceReference(TextBlock.FontFamilyProperty, "Font.Display");     // a heading: Orbitron
         Theme.Paint(_status, TextBlock.ForegroundProperty, "Color.TrayMuted");
         _status.HorizontalAlignment = HorizontalAlignment.Center;
         _status.Margin = new Thickness(0, 8, 0, 0);
@@ -363,13 +362,13 @@ public sealed class SignWindow : Window
         {
             BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(4), Padding = new Thickness(6, 1, 6, 2),
             Margin = new Thickness(12, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center, Opacity = 0.7,
-            Child = new TextBlock { Text = key, FontSize = 13, FontWeight = FontWeights.Normal },
+            Child = new TextBlock { Text = key, FontSize = 12, FontWeight = FontWeights.Normal },
         };
         cap.SetBinding(Border.BorderBrushProperty, new System.Windows.Data.Binding(nameof(Foreground)) { RelativeSource = new System.Windows.Data.RelativeSource(System.Windows.Data.RelativeSourceMode.FindAncestor, typeof(Button), 1) });
         var content = new StackPanel { Orientation = Orientation.Horizontal };
         content.Children.Add(new TextBlock { Text = text, VerticalAlignment = VerticalAlignment.Center });
         content.Children.Add(cap);
-        var b = new Button { Content = content, Style = Theme.Style(style), Margin = new Thickness(8, 0, 8, 0), MinWidth = 150, MinHeight = 52, FontSize = 17 };
+        var b = new Button { Content = content, Style = Theme.Style(style), Margin = new Thickness(8, 0, 8, 0), MinWidth = 150, MinHeight = 52, FontSize = 16 };
         // a screen reader hears the action and its key, as one name
         AutomationProperties.SetName(b, text);
         AutomationProperties.SetAcceleratorKey(b, key);
