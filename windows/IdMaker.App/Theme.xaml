@@ -19,7 +19,7 @@
         <Setter Property="Control.Template">
             <Setter.Value>
                 <ControlTemplate>
-                    <Rectangle Margin="-3" RadiusX="8" RadiusY="8" StrokeThickness="2" Stroke="{DynamicResource Color.Focus}" SnapsToDevicePixels="True" />
+                    <Rectangle Margin="-3" RadiusX="10" RadiusY="10" StrokeThickness="2" Stroke="{DynamicResource Color.Focus}" SnapsToDevicePixels="True" />
                 </ControlTemplate>
             </Setter.Value>
         </Setter>
@@ -110,7 +110,7 @@
             <Setter.Value>
                 <ControlTemplate TargetType="ButtonBase">
                     <Border x:Name="Chrome" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
-                            BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="6" Padding="{TemplateBinding Padding}">
+                            BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="8" Padding="{TemplateBinding Padding}">
                         <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" RecognizesAccessKey="True" />
                     </Border>
                     <ControlTemplate.Triggers>
@@ -193,7 +193,7 @@
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="ButtonBase">
-                    <Border x:Name="Chrome" Background="{TemplateBinding Background}" CornerRadius="6" Padding="{TemplateBinding Padding}">
+                    <Border x:Name="Chrome" Background="{TemplateBinding Background}" CornerRadius="8" Padding="{TemplateBinding Padding}">
                         <!-- the rule under the words is what says "this can be pressed" -->
                         <Border x:Name="Rule" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="0,0,0,1" Padding="0,0,0,1" VerticalAlignment="Center">
                             <ContentPresenter RecognizesAccessKey="True" />
@@ -231,7 +231,7 @@
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="ButtonBase">
-                    <Border x:Name="Chrome" Background="{TemplateBinding Background}" CornerRadius="6" Padding="{TemplateBinding Padding}">
+                    <Border x:Name="Chrome" Background="{TemplateBinding Background}" CornerRadius="8" Padding="{TemplateBinding Padding}">
                         <ContentPresenter HorizontalAlignment="Stretch" VerticalAlignment="Center" />
                     </Border>
                     <ControlTemplate.Triggers>
@@ -259,7 +259,7 @@
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="ButtonBase">
-                    <Border x:Name="Chrome" Background="{TemplateBinding Background}" CornerRadius="6" Padding="{TemplateBinding Padding}">
+                    <Border x:Name="Chrome" Background="{TemplateBinding Background}" CornerRadius="8" Padding="{TemplateBinding Padding}">
                         <Border x:Name="Rule" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="0,0,0,1" Padding="0,0,0,1" VerticalAlignment="Center">
                             <ContentPresenter RecognizesAccessKey="True" />
                         </Border>
@@ -334,7 +334,7 @@
             <Setter.Value>
                 <ControlTemplate TargetType="ToggleButton">
                     <Border x:Name="Chrome" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
-                            BorderThickness="1" CornerRadius="6" Padding="{TemplateBinding Padding}">
+                            BorderThickness="1" CornerRadius="8" Padding="{TemplateBinding Padding}">
                         <ContentPresenter HorizontalAlignment="Left" VerticalAlignment="Center" RecognizesAccessKey="True" />
                     </Border>
                     <ControlTemplate.Triggers>
@@ -368,7 +368,7 @@
             <Setter.Value>
                 <ControlTemplate TargetType="RadioButton">
                     <Border x:Name="Chrome" Background="{DynamicResource Color.Surface}" BorderBrush="{DynamicResource Color.ControlBorder}"
-                            BorderThickness="1" CornerRadius="6" Padding="{TemplateBinding Padding}">
+                            BorderThickness="1" CornerRadius="8" Padding="{TemplateBinding Padding}">
                         <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                             <!-- the tick says "chosen" without relying on colour -->
                             <Path x:Name="Tick" Data="M1,6 L5,10 L12,2" Stroke="{DynamicResource Color.OnStrong}" StrokeThickness="2"
@@ -580,7 +580,7 @@
             <Setter.Value>
                 <ControlTemplate TargetType="TextBox">
                     <Border x:Name="Chrome" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
-                            BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="6">
+                            BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="8">
                         <!-- no margin here: a text box hands its Padding to this part itself, and a margin would count it twice -->
                         <ScrollViewer x:Name="PART_ContentHost" VerticalAlignment="{TemplateBinding VerticalContentAlignment}" />
                     </Border>
@@ -621,7 +621,7 @@
             <Setter.Value>
                 <ControlTemplate TargetType="PasswordBox">
                     <Border x:Name="Chrome" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
-                            BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="6">
+                            BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="8">
                         <ScrollViewer x:Name="PART_ContentHost" VerticalAlignment="{TemplateBinding VerticalContentAlignment}" />
                     </Border>
                     <ControlTemplate.Triggers>
@@ -659,7 +659,7 @@
                             <ToggleButton.Template>
                                 <ControlTemplate TargetType="ToggleButton">
                                     <Border x:Name="Chrome" Background="{DynamicResource Color.Field}" BorderBrush="{DynamicResource Color.ControlBorder}"
-                                            BorderThickness="1" CornerRadius="6" SnapsToDevicePixels="True">
+                                            BorderThickness="1" CornerRadius="8" SnapsToDevicePixels="True">
                                         <Path HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,14,0" Data="M0,0 L5,5 L10,0"
                                               Stroke="{DynamicResource Color.TextMuted}" StrokeThickness="1.6" />
                                     </Border>
@@ -694,7 +694,7 @@
                                Focusable="False" PopupAnimation="{DynamicResource {x:Static SystemParameters.ComboBoxPopupAnimationKey}}">
                             <Border Width="{Binding ActualWidth, RelativeSource={RelativeSource TemplatedParent}}" MaxHeight="{TemplateBinding MaxDropDownHeight}"
                                     Background="{DynamicResource Color.Bg}" BorderBrush="{DynamicResource Color.ControlBorder}"
-                                    BorderThickness="1" CornerRadius="8" Margin="0,4,0,0" Padding="4">
+                                    BorderThickness="1" CornerRadius="12" Margin="0,4,0,0" Padding="4">
                                 <ScrollViewer SnapsToDevicePixels="True" HorizontalScrollBarVisibility="Disabled">
                                     <ItemsPresenter KeyboardNavigation.DirectionalNavigation="Contained" />
                                 </ScrollViewer>
@@ -993,7 +993,7 @@
             <Setter.Value>
                 <ControlTemplate TargetType="ToolTip">
                     <Border Background="{DynamicResource Color.NoteGold}" BorderBrush="{DynamicResource Color.NoteGoldLine}" BorderThickness="1"
-                            CornerRadius="6" Padding="12,10" MaxWidth="300">
+                            CornerRadius="8" Padding="12,10" MaxWidth="300">
                         <ContentPresenter>
                             <ContentPresenter.Resources>
                                 <DataTemplate DataType="{x:Type sys:String}">
@@ -1026,7 +1026,7 @@
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="ButtonBase">
-                    <Border x:Name="Chrome" Background="Transparent" BorderBrush="{DynamicResource Color.Warning}" BorderThickness="1" CornerRadius="6" Padding="{TemplateBinding Padding}">
+                    <Border x:Name="Chrome" Background="Transparent" BorderBrush="{DynamicResource Color.Warning}" BorderThickness="1" CornerRadius="8" Padding="{TemplateBinding Padding}">
                         <StackPanel Orientation="Horizontal">
                             <Grid Width="18" Height="16" VerticalAlignment="Center">
                                 <Path Data="M9,1.5 L17,15 L1,15 Z" Stroke="{TemplateBinding Foreground}" StrokeThickness="1.6" StrokeLineJoin="Round" />
@@ -1055,7 +1055,7 @@
             <Setter.Value>
                 <ControlTemplate TargetType="ContextMenu">
                     <Border Background="{DynamicResource Color.Surface}" BorderBrush="{DynamicResource Color.ControlBorder}" BorderThickness="1"
-                            CornerRadius="8" Padding="4">
+                            CornerRadius="12" Padding="4">
                         <ItemsPresenter KeyboardNavigation.DirectionalNavigation="Cycle" />
                     </Border>
                 </ControlTemplate>
@@ -1092,7 +1092,7 @@
     <Style x:Key="Panel.GoldWash" TargetType="Border">
         <Setter Property="Background" Value="{DynamicResource Color.AccentSolid}" />
         <Setter Property="Opacity" Value="0.16" />
-        <Setter Property="CornerRadius" Value="8" />
+        <Setter Property="CornerRadius" Value="12" />
         <Setter Property="IsHitTestVisible" Value="False" />
     </Style>
 
@@ -1101,18 +1101,18 @@
       edge at a fifth of its strength, a faint light line along the top
       (Panel.Highlight, laid over it) and a deep soft shadow under it
       (Panel.Shadow, a layer of its own behind it, so the words on the panel
-      keep their sharpest drawing). Panels are 8 round, the controls in them
-      6, the marks in those 4.
+      keep their sharpest drawing). Panels are 12 round, the controls in them
+      8, the marks in those 4, as in every APG app.
     -->
     <Style x:Key="Panel" TargetType="Border">
         <Setter Property="Background" Value="{DynamicResource Color.Surface}" />
         <Setter Property="BorderBrush" Value="{DynamicResource Color.GlassEdge}" />
         <Setter Property="BorderThickness" Value="1" />
-        <Setter Property="CornerRadius" Value="8" />
+        <Setter Property="CornerRadius" Value="12" />
     </Style>
     <Style x:Key="Panel.Shadow" TargetType="Border">
         <Setter Property="Background" Value="{DynamicResource Color.Surface}" />
-        <Setter Property="CornerRadius" Value="8" />
+        <Setter Property="CornerRadius" Value="12" />
         <Setter Property="IsHitTestVisible" Value="False" />
         <Setter Property="Effect">
             <Setter.Value>
@@ -1121,7 +1121,7 @@
         </Setter>
     </Style>
     <Style x:Key="Panel.Highlight" TargetType="Border">
-        <Setter Property="CornerRadius" Value="8" />
+        <Setter Property="CornerRadius" Value="12" />
         <Setter Property="BorderThickness" Value="0,1,0,0" />
         <Setter Property="IsHitTestVisible" Value="False" />
         <Setter Property="BorderBrush">

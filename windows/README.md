@@ -338,7 +338,7 @@ keeps them:
 - **The way forward is edge to edge**: Back at the left of the form's
   foot, the gold button at the right. On the check step that button is
   Save the PDF, then Start a new ID.
-- **One radius family:** panels 8, controls 6, small marks 4.
+- **One radius family:** panels 12, controls 8, small marks 4.
 - **Four type sizes:** 13, 14, 16, 20. Fields are 40 high and 20 apart.
 - **It fits a 150% laptop.** The window opens no bigger than the screen's
   working area (`FitScreen`): on a 1920 × 1080 laptop at 150% that is

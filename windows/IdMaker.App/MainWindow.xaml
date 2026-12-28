@@ -97,7 +97,7 @@
             </DockPanel>
 
             <!-- the veil over the card while a tool is open: the card stays in place, dimmed; a click here closes the tool -->
-            <Border x:Name="Veil" Grid.Column="2" Panel.ZIndex="1" Background="{DynamicResource Color.Bg}" Opacity="0.72" CornerRadius="8"
+            <Border x:Name="Veil" Grid.Column="2" Panel.ZIndex="1" Background="{DynamicResource Color.Bg}" Opacity="0.72" CornerRadius="12"
                     Visibility="Collapsed" MouseLeftButtonDown="Veil_MouseDown" Cursor="Hand" />
 
             <!-- an open tool: over the card (column 2), or beside it while the map is dragged (column 1); MainWindow.FitColumns -->
@@ -110,7 +110,7 @@
                 <DockPanel>
                     <!-- the tool's name on a black band, in light type, so the header reads as a header (black in both modes, like the signing screen) -->
                     <Border DockPanel.Dock="Top" Background="{DynamicResource Color.Tray}"
-                            CornerRadius="7,7,0,0" Padding="20,10,12,10">
+                            CornerRadius="11,11,0,0" Padding="20,10,12,10">
                         <DockPanel>
                             <Button x:Name="DrawerClose" DockPanel.Dock="Right" Style="{StaticResource Button.LinkOnTray}" Content="Close" Click="DrawerClose_Click" />
                             <TextBlock x:Name="DrawerTitle" Style="{StaticResource Text.Title}" Foreground="{DynamicResource Color.TrayInk}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
@@ -274,7 +274,7 @@
                                 <!-- a low wash of the brand gold: the gold itself at low opacity, on its own layer so the words on it stay solid -->
                                 <Grid Margin="0,0,0,20">
                                 <Border Style="{StaticResource Panel.GoldWash}" />
-                                <Border CornerRadius="8">
+                                <Border CornerRadius="12">
                                     <StackPanel>
                                         <Border BorderBrush="{DynamicResource Color.Surface}" BorderThickness="0,0,0,2" Padding="14,12,12,12">
                                             <Grid>
@@ -437,7 +437,7 @@
             </Border>
 
             <!-- ============ the card ============ -->
-            <Border x:Name="Stage" Grid.Column="2" Background="{DynamicResource Color.Stage}" CornerRadius="8">
+            <Border x:Name="Stage" Grid.Column="2" Background="{DynamicResource Color.Stage}" CornerRadius="12">
                 <DockPanel Margin="20,16,20,16">
                     <!--
                       Front or Back: a flip switch. The words either side can be pressed too;
@@ -461,7 +461,7 @@
 
                     <!-- what is already waiting to print with this card -->
                     <!-- folded to one line until it is opened, so a long print never takes the card's room -->
-                    <Border x:Name="QueueStrip" DockPanel.Dock="Bottom" Background="{DynamicResource Color.StageRaised}" BorderBrush="{DynamicResource Color.Line}" BorderThickness="1" CornerRadius="6" Padding="14,6" Margin="0,12,0,0" Visibility="Collapsed">
+                    <Border x:Name="QueueStrip" DockPanel.Dock="Bottom" Background="{DynamicResource Color.StageRaised}" BorderBrush="{DynamicResource Color.Line}" BorderThickness="1" CornerRadius="8" Padding="14,6" Margin="0,12,0,0" Visibility="Collapsed">
                         <StackPanel>
                             <Expander x:Name="JobBox" FontSize="14" IsExpanded="False">
                                 <Expander.Header>
@@ -570,7 +570,7 @@
                     </StackPanel>
 
                     <!-- the step itself sits in an inset of the page tone, so the form's inner margin shows -->
-                    <Border x:Name="StepInset" Background="{DynamicResource Color.Bg}" CornerRadius="6" Padding="16,16,4,16">
+                    <Border x:Name="StepInset" Background="{DynamicResource Color.Bg}" CornerRadius="8" Padding="16,16,4,16">
                     <ScrollViewer x:Name="StepScroll" VerticalScrollBarVisibility="Auto" Padding="0,0,12,0" Focusable="False">
                         <Grid>
                             <!-- 1. name -->
@@ -658,7 +658,7 @@
                             <StackPanel x:Name="StepPhoto" Visibility="Collapsed" AllowDrop="True" Drop="Photo_Drop" DragOver="Photo_DragOver" Background="Transparent">
                                 <TextBlock Style="{StaticResource Text.Heading}" Text="ID holder’s photo" />
                                 <StackPanel Orientation="Horizontal">
-                                    <Border Width="72" Height="92" CornerRadius="6" Background="{DynamicResource Color.Bg}" BorderBrush="{DynamicResource Color.Line}" BorderThickness="1" ClipToBounds="True">
+                                    <Border Width="72" Height="92" CornerRadius="8" Background="{DynamicResource Color.Bg}" BorderBrush="{DynamicResource Color.Line}" BorderThickness="1" ClipToBounds="True">
                                         <Image x:Name="PhotoThumb" Stretch="Uniform" />
                                     </Border>
                                     <StackPanel Margin="14,0,0,0" VerticalAlignment="Center">
@@ -756,7 +756,7 @@
                             <!-- 4. signature -->
                             <StackPanel x:Name="StepSign" Visibility="Collapsed">
                                 <TextBlock Style="{StaticResource Text.Heading}" Text="ID holder’s signature" />
-                                <Border x:Name="SigFrame" BorderBrush="{DynamicResource Color.ControlBorder}" BorderThickness="1" CornerRadius="6" ClipToBounds="True" Background="White">
+                                <Border x:Name="SigFrame" BorderBrush="{DynamicResource Color.ControlBorder}" BorderThickness="1" CornerRadius="8" ClipToBounds="True" Background="White">
                                     <Grid>
                                         <local:SignaturePad x:Name="SigPreview" CanDraw="False" Hint="No signature yet" />
                                         <Image x:Name="SigImage" Stretch="Uniform" Margin="12" Visibility="Collapsed" />
@@ -824,7 +824,7 @@
 
                                     <TextBlock Text="Printing" Style="{StaticResource Text.Title}" Margin="0,0,0,10" />
                                     <!-- one of two ways to print: outlined, like the warning mark; the chosen side's gold outline slides to it -->
-                                    <Border BorderBrush="{DynamicResource Color.ControlBorder}" BorderThickness="1" CornerRadius="6" Padding="3" Margin="0,0,0,8">
+                                    <Border BorderBrush="{DynamicResource Color.ControlBorder}" BorderThickness="1" CornerRadius="8" Padding="3" Margin="0,0,0,8">
                                         <Grid>
                                             <Canvas>
                                                 <Border x:Name="LayoutThumb" Height="40" CornerRadius="4" BorderThickness="1.5" BorderBrush="{DynamicResource Color.Link}" IsHitTestVisible="False">
