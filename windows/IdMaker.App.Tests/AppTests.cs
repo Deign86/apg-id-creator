@@ -652,6 +652,11 @@ public class WindowTests
             Assert.True(window.BtnReprintShown.IsEnabled);
             Shoot(window, "issued-preview");
 
+            // typed words keep clear of the magnifier
+            window.TxtIssuedSearch.Text = "Ana";
+            Shoot(window, "issued-search");
+            window.TxtIssuedSearch.Text = "";
+
             // printing it again fills the form and opens the photo
             Click(window.BtnReprintShown);
             Assert.Equal((int)Step.Photo, window.Session.StepIndex);
@@ -906,6 +911,9 @@ public class WindowTests
             Assert.NotNull(window.PhotoThumb.Source);
             Assert.Equal(Visibility.Visible, window.AdjustBox.Visibility);
             Shoot(window, "step-3-photo");
+            window.AdjustBox.IsExpanded = true;
+            Shoot(window, "step-3-photo-adjust");
+            window.AdjustBox.IsExpanded = false;
             Click(window.BtnNext);
             Assert.Equal((int)Step.Sign, window.Session.StepIndex);
 
@@ -934,6 +942,8 @@ public class WindowTests
         var pdf = Path.Combine(folder, "out", "card.pdf");
         Directory.CreateDirectory(Path.GetDirectoryName(pdf)!);
         Ui.Run(() => { Assert.NotNull(window.SheetImage.Source); Shoot(window, "step-5-check"); });
+        // the warning about a photo, put up only for its picture: the example photo has nothing wrong with it
+        Ui.Run(() => { window.ReviewWarning.Visibility = Visibility.Visible; Shoot(window, "step-5-warning"); window.ReviewWarning.Visibility = Visibility.Collapsed; });
         await Ui.RunAsync(() => window.SavePrint(pdf));
 
         Assert.True(File.Exists(pdf));
@@ -1079,6 +1089,14 @@ public class WindowTests
             Assert.Equal(window.Session.SignatureSize, window.Session.CardData().SignatureSize);
             Shoot(window, "step-4-signature-size");
 
+            // every step's name, with its lock when it has one, shows whole on the bar
+            foreach (var chip in window.StepsBar.Children.OfType<Button>())
+            {
+                if (chip.Content is not StackPanel locked) continue;
+                var wide = locked.Children.OfType<FrameworkElement>().Sum(e => e.ActualWidth + e.Margin.Left + e.Margin.Right);
+                Assert.True(wide <= chip.ActualWidth, $"{wide:0.0} wide in {chip.ActualWidth:0.0}");
+            }
+
             // the wheel over the card: down is smaller, a tenth at a time
             window.CardSurface.RaiseEvent(new MouseWheelEventArgs(Mouse.PrimaryDevice, 0, -120) { RoutedEvent = UIElement.MouseWheelEvent });
             Assert.Equal(Math.Round(window.Session.SignatureLargest - 0.1, 2), window.Session.SignatureSize, 9);
@@ -1115,6 +1133,7 @@ public class WindowTests
                 Assert.Equal(Visibility.Visible, window.Drawer.Visibility);
                 Assert.Equal(Visibility.Visible, panel.Visibility);
                 Assert.True(rail.IsChecked);
+                if (rail == window.RailBatch) Shoot(window, "tool-batch");
             }
 
             // the map: open it, move the QR box, keep it
@@ -1123,6 +1142,7 @@ public class WindowTests
             Assert.False(window.FormPanel.IsEnabled);                 // the form stands down while boxes are dragged
             window.Templates.SetBox(BoxKey.Qr, new RectMm(40, 2, 9, 9));
             window.MapOverlay.Refresh();
+            Shoot(window, "tool-map");
             Click(window.BtnTplDone);
             Assert.Equal(Visibility.Collapsed, window.MapOverlay.Visibility);
             Assert.True(window.FormPanel.IsEnabled);
@@ -1178,6 +1198,8 @@ public class WindowTests
                 Assert.Equal(form, Place(window.FormPanel));
             }
             Shoot(window, "tool-over-card");
+            // the tool is never cut off at its edge, however small the screen
+            Assert.Null(System.Windows.Controls.Primitives.LayoutInformation.GetLayoutClip(window.Drawer));
 
             // a click on the dimmed card puts the tool away
             window.Veil.RaiseEvent(new MouseButtonEventArgs(Mouse.PrimaryDevice, 0, MouseButton.Left) { RoutedEvent = UIElement.MouseLeftButtonDownEvent });
@@ -1376,6 +1398,7 @@ public class WindowTests
             sign.Show();
             Assert.Equal(WindowState.Maximized, sign.WindowState);
             Assert.Equal(WindowStyle.None, sign.WindowStyle);
+            Shoot(sign, "signing-window");
             sign.Close();
             Assert.Null(sign.Result);
             // one sentence either way, never an empty line

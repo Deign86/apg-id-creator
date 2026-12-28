@@ -49,4 +49,12 @@ public static class Theme
     // SAFETY: every key asked for is defined in Theme.xaml as a Style, and the window
     // tests open every screen, so a wrong key fails there rather than in use.
     public static Style Style(string key) => (Style)Application.Current.FindResource(key);
+
+    /// <summary>An icon beside words, for what is built in code: a drawing on the 24-unit grid of Theme.xaml's Icon, 16 on screen.</summary>
+    public static System.Windows.Controls.Viewbox Icon(string drawing, string colour)
+    {
+        var path = new System.Windows.Shapes.Path { Style = Style("Icon"), Data = System.Windows.Media.Geometry.Parse(drawing) };
+        Paint(path, System.Windows.Shapes.Shape.StrokeProperty, colour);
+        return new System.Windows.Controls.Viewbox { Width = 16, Height = 16, VerticalAlignment = VerticalAlignment.Center, Child = path };
+    }
 }

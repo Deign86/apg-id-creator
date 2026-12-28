@@ -492,14 +492,15 @@ public partial class MainWindow : Window
 
     /* ---- the step chips ------------------------------------------- */
 
-    // Five equal shares of the bar, so the rules over the steps line up evenly;
-    // each step shows its short name (Session.Steps), which fits one share with its lock.
+    // Shares of the bar, so the rules over the steps line up; each step shows its
+    // short name (Session.Steps). Signature, the longest, has a fifth more than the
+    // others, or its name is cut short when it is bold with its lock.
     private void BuildStepChips()
     {
         for (var i = 0; i < Session.Steps.Length; i++)
         {
             var index = i;
-            StepsBar.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            StepsBar.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(StepPanels[i] == StepSign ? 1.2 : 1, GridUnitType.Star) });
             var chip = new Button { Style = Theme.Style("Step") };
             Grid.SetColumn(chip, i);
             chip.Click += (_, _) => AfterMove(_session.StepIndex, _session.ChipPressed(index));
@@ -536,13 +537,9 @@ public partial class MainWindow : Window
     {
         if (!locked) return label;
         var row = new StackPanel { Orientation = Orientation.Horizontal };
-        var lockMark = new System.Windows.Shapes.Path
-        {
-            // a shackle and a body, drawn rather than taken from a font that may not be there
-            Data = System.Windows.Media.Geometry.Parse("M2.5,5 L2.5,3.5 A2.5,2.5 0 0 1 7.5,3.5 L7.5,5 M1,5 L9,5 L9,11 L1,11 Z"),
-            StrokeThickness = 1.3, Width = 10, Height = 12, Margin = new Thickness(0, 1, 5, 0), VerticalAlignment = VerticalAlignment.Center,
-        };
-        lockMark.SetResourceReference(System.Windows.Shapes.Shape.StrokeProperty, "Color.TextMuted");
+        // a shackle and a body
+        var lockMark = Theme.Icon("M5,11 H19 A2,2 0 0 1 21,13 V20 A2,2 0 0 1 19,22 H5 A2,2 0 0 1 3,20 V13 A2,2 0 0 1 5,11 Z M7,11 V7 A5,5 0 0 1 17,7 V11", "Color.TextMuted");
+        lockMark.Margin = new Thickness(0, 0, 4, 0);
         row.Children.Add(lockMark);
         row.Children.Add(new TextBlock { Text = label, VerticalAlignment = VerticalAlignment.Center });
         return row;

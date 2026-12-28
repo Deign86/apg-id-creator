@@ -542,7 +542,7 @@
             <Border Grid.Column="3" Width="440" Margin="12,0,0,0" Style="{StaticResource Panel.Highlight}" Panel.ZIndex="1" Visibility="{Binding Visibility, ElementName=FormPanel}" />
             <Border x:Name="FormPanel" Grid.Column="3" Width="440" Margin="12,0,0,0" Style="{StaticResource Panel}">
                 <DockPanel Margin="20,20,20,16">
-                    <!-- the five steps, one row, equal widths (MainWindow.BuildStepChips), so the bar ends on the form's right edge -->
+                    <!-- the five steps, one row (MainWindow.BuildStepChips), so the bar ends on the form's right edge -->
                     <Grid x:Name="StepsBar" DockPanel.Dock="Top" Margin="0,0,-4,16" />
 
                     <!-- while an issued ID is printed again: whose card it is, what to take again, who is next (Screen.ReprintLine) -->
@@ -768,7 +768,7 @@
                             <!-- 4. signature -->
                             <StackPanel x:Name="StepSign" Visibility="Collapsed">
                                 <TextBlock Style="{StaticResource Text.Heading}" Text="ID holder’s signature" />
-                                <Border x:Name="SigFrame" BorderBrush="{DynamicResource Color.ControlBorder}" BorderThickness="1" CornerRadius="8" ClipToBounds="True" Background="White">
+                                <Border x:Name="SigFrame" BorderBrush="{DynamicResource Color.ControlBorder}" BorderThickness="1" CornerRadius="8" Padding="3" ClipToBounds="True" Background="White">
                                     <Grid>
                                         <local:SignaturePad x:Name="SigPreview" CanDraw="False" Hint="No signature yet" />
                                         <Image x:Name="SigImage" Stretch="Uniform" Margin="12" Visibility="Collapsed" />
@@ -783,7 +783,7 @@
                                 <!-- with a signature: its size on the card. A scan with tall loops comes out small. -->
                                 <StackPanel x:Name="SigSizeRow" Margin="0,4,0,12" Visibility="Collapsed">
                                     <StackPanel Orientation="Horizontal">
-                                        <TextBlock x:Name="LblSigSize" Text="Size on the card" Style="{StaticResource Text.Label}" VerticalAlignment="Center" />
+                                        <TextBlock x:Name="LblSigSize" Text="Size on the card" Style="{StaticResource Text.Label}" Margin="0" VerticalAlignment="Center" />
                                         <Button Style="{StaticResource Button.Info}" ToolTip="You can also turn the mouse wheel over the card. It stays clear of the job title and the employee number." />
                                     </StackPanel>
                                     <DockPanel>
