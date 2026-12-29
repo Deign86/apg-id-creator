@@ -161,7 +161,7 @@ public class HomeTests
         List<string> TagsIn(string box) => doc.Descendants().Single(e => (string?)e.Attribute(x + "Name") == box)
             .Elements().Select(item => (string?)item.Attribute("Tag") ?? "").ToList();
         Assert.Equal(new[] { Batch.LayoutDuplex, Batch.LayoutPairs, Batch.LayoutCards }, TagsIn("CmbBatchLayout"));
-        Assert.Equal(new[] { PersonKind.Employee, PersonKind.Intern }, TagsIn("CmbKind"));
+        Assert.All(new[] { "CmbKind", "CmbEditKind" }, box => Assert.Equal(new[] { PersonKind.Employee, PersonKind.Intern, PersonKind.Partner }, TagsIn(box)));
 
         // the three Edit links on the last step go to the name and the job step (the number shares the job's page), by number
         var edits = doc.Descendants().Where(e => (string?)e.Attribute("Click") == "SummaryEdit_Click").Select(e => (string?)e.Attribute("Tag") ?? "").ToList();

@@ -114,7 +114,7 @@ public static class CardDrawing
 
         if (data is null) return ops;
 
-        var layout = TextFit.Layout(m, geo, data.Name, data.Title, data.Year, data.Seq);
+        var layout = TextFit.Layout(m, geo, data.Name, data.Title, data.Year, data.Seq, data.Kind);
         Text(ops, m, geo.Name, layout.Name, ppm);
         Text(ops, m, geo.Title, layout.Title, ppm);
         Text(ops, m, geo.EmployeeNo, layout.EmployeeNo, ppm);

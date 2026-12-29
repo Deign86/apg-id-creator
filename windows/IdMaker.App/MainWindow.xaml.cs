@@ -351,7 +351,7 @@ public partial class MainWindow : Window
             Show(NamePreview, m.Name.Preview.Length > 0);
 
             // who the ID is for
-            // SAFETY: CmbKind's items are the two ComboBoxItems in the markup, each with its kind as a string Tag.
+            // SAFETY: CmbKind's items are the three ComboBoxItems in the markup, each with its kind as a string Tag.
             CmbKind.SelectedItem = CmbKind.Items.OfType<ComboBoxItem>().FirstOrDefault(i => (string)i.Tag == s.Kind);
             FieldMessage(MsgKind, CmbKind, m.Title.KindError);
 
@@ -718,7 +718,7 @@ public partial class MainWindow : Window
 
     private void CmbKind_Changed(object sender, SelectionChangedEventArgs e)
     {
-        // SAFETY: CmbKind's items are the two ComboBoxItems in the markup, each with its kind as a string Tag.
+        // SAFETY: CmbKind's items are the three ComboBoxItems in the markup, each with its kind as a string Tag.
         if (_syncing || CmbKind.SelectedItem is not ComboBoxItem { Tag: string kind }) return;
         _session.PickKind(kind);
         Render();

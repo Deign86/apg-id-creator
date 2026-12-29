@@ -49,7 +49,7 @@ keystone/apg/idreg/APG-2026-124/replacements/20261201T020000000Z
 | `last`, `first`, `middle`, `suffix`, `role1`, `role2` | as typed |
 | `issuedAt` | when the PDF was saved, ISO 8601, UTC |
 | `replacement` | whether it was issued as a replacement card |
-| `kind` | `intern` or `employee`: who the card is for. Left out on cards issued before the form asked (v2.0.3 and earlier) |
+| `kind` | `intern`, `employee` or `partner` (v2.5.0): who the card is for. Left out on cards issued before the form asked (v2.0.3 and earlier) |
 | `by`, `byEmail` | the account that issued it |
 
 **No photograph and no signature.** Neither ever leaves the computer.
@@ -286,7 +286,7 @@ it. To bring those cards into the register:
    node register/migrate.mjs apg-id-register-2026-12-15.csv
    ```
 
-Each card keeps who it is for (`kind`, intern or employee), which the
+Each card keeps who it is for (`kind`: intern, employee or partner), which the
 attendance system reads. A replacement card goes under its first card when
 the register has that; when it does not (the first card was issued on
 another computer, or on the old sheet and not copied in), it is recorded

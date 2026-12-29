@@ -130,8 +130,9 @@ you leave the box. The line underneath shows exactly what will be printed
 on the card.
 
 **2. Job and employee number** — first choose who the ID is
-for: **An employee** or **An intern**. The app does not guess, and will
-not move on until you choose. The attendance system keeps interns only
+for: **An employee**, **An intern** or **A partner** (someone who is not
+staff, such as a virtual office client; their card says "PARTNER NO:").
+The app does not guess, and will not move on until you choose. The attendance system keeps interns only
 and takes new ones from this register, so get this one right.
 
 Then the job title — pick from the list. If someone does two jobs, tick the
@@ -232,7 +233,7 @@ ID, and the app says so above the form.
 A misspelt name, the wrong job, the wrong number? Click **Issued IDs** on
 the left and click the card.
 
-- **Edit** opens its details: the name, the job, employee or intern, and
+- **Edit** opens its details: the name, the job, employee, intern or partner, and
   the number. Change what is wrong and press **Save changes**. The app
   checks them as it does on a new card.
 - **What was changed** is listed under the card: each correction with its
@@ -420,7 +421,7 @@ which parts of the card the app draws itself.
 | [Alpha Premier Attendance](https://github.com/Deign86/alpha-premier-attendance) | The front desk RFID kiosk, live attendance and intern payroll |
 | [Alpha Premier Branding Studio](https://github.com/Deign86/Alpha_Branding) | Puts the Alpha Premier frame on property photos and videos |
 | [APG Onboard, Certify and Daily Progress](https://github.com/Deign86/apg-onboarding-system) | Intern records, certificates and the daily work log |
-| **Alpha Premier ID Maker** | Makes and prints the employee and intern ID cards |
+| **Alpha Premier ID Maker** | Makes and prints the employee, intern and partner ID cards |
 | [Alpha Premier Group website](https://github.com/Deign86/apg-website) | The public website, listings, careers and its admin portal |
 
 ---

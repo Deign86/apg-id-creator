@@ -297,10 +297,10 @@ public sealed partial class MainWindow
             box.Changed += (_, _) => OnCorrectionChanged(box, field);
             box.EditingEnded += (_, _) => LeaveCorrection(field);
         }
-        _editKind = Ui.Popup("This ID is for", new[] { "Choose…", "An employee", "An intern" }, index =>
+        _editKind = Ui.Popup("This ID is for", new[] { "Choose…", "An employee", "An intern", "A partner" }, index =>
         {
             if (_syncing || index < 1) return;
-            _session.SetCorrection(Field.Kind, index == 2 ? PersonKind.Intern : PersonKind.Employee);
+            _session.SetCorrection(Field.Kind, index switch { 2 => PersonKind.Intern, 3 => PersonKind.Partner, _ => PersonKind.Employee });
             Render();
         });
         _editYear = Ui.Popup("Year of the employee number", Array.Empty<string>(), index =>
@@ -402,10 +402,10 @@ public sealed partial class MainWindow
             _namePreview);
 
         // step 2: who it is for, the job title and, on the same page, the employee number
-        _cmbKind = Ui.Popup("This ID is for", new[] { "Choose…", "An employee", "An intern" }, index =>
+        _cmbKind = Ui.Popup("This ID is for", new[] { "Choose…", "An employee", "An intern", "A partner" }, index =>
         {
             if (_syncing || index < 1) return;
-            _session.PickKind(index == 2 ? PersonKind.Intern : PersonKind.Employee);
+            _session.PickKind(index switch { 2 => PersonKind.Intern, 3 => PersonKind.Partner, _ => PersonKind.Employee });
             Render();
         });
         _cmbTitle = Ui.Popup("Job title", Array.Empty<string>(), index =>
@@ -743,7 +743,7 @@ public sealed partial class MainWindow
             Ui.SetText(_namePreview, m.Name.Preview);
 
             // who the ID is for
-            _cmbKind.SelectItem(s.Kind == PersonKind.Intern ? 2 : s.Kind == PersonKind.Employee ? 1 : 0);
+            _cmbKind.SelectItem(s.Kind == PersonKind.Partner ? 3 : s.Kind == PersonKind.Intern ? 2 : s.Kind == PersonKind.Employee ? 1 : 0);
             FieldMessage(_msgKind, _cmbKind, m.Title.KindError);
 
             // job title
@@ -1506,7 +1506,7 @@ public sealed partial class MainWindow
         FieldMessage(_msgEditKind, _editKind, c.KindError);
         FieldMessage(_msgEditTitle, _editTitle, c.TitleError);
         FieldMessage(_msgEditTitle2, _editTitle2, c.Title2Error);
-        _editKind.SelectItem(c.Kind == PersonKind.Intern ? 2 : c.Kind == PersonKind.Employee ? 1 : 0);
+        _editKind.SelectItem(c.Kind == PersonKind.Partner ? 3 : c.Kind == PersonKind.Intern ? 2 : c.Kind == PersonKind.Employee ? 1 : 0);
         if (!c.Years.SequenceEqual(_editYears))
         {
             _editYears.Clear();

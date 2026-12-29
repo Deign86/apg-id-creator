@@ -219,6 +219,7 @@
                                             <ComboBox x:Name="CmbEditKind" Style="{StaticResource Select}" Width="200" HorizontalAlignment="Left" SelectionChanged="CmbEditKind_Changed" AutomationProperties.LabeledBy="{Binding ElementName=LblEditKind}">
                                                 <ComboBoxItem Content="An employee" Tag="employee" />
                                                 <ComboBoxItem Content="An intern" Tag="intern" />
+                                                <ComboBoxItem Content="A partner" Tag="partner" />
                                             </ComboBox>
                                             <TextBlock x:Name="MsgEditKind" Style="{StaticResource Text.Error}" Margin="0,4,0,8" MinHeight="4" />
                                             <TextBlock x:Name="LblEditTitle" Text="Job position" Style="{StaticResource Text.Label}" />
@@ -627,6 +628,7 @@
                                           AutomationProperties.LabeledBy="{Binding ElementName=LblKind}">
                                     <ComboBoxItem Content="An employee" Tag="employee" />
                                     <ComboBoxItem Content="An intern" Tag="intern" />
+                                    <ComboBoxItem Content="A partner" Tag="partner" />
                                 </ComboBox>
                                 <TextBlock x:Name="MsgKind" Style="{StaticResource Text.Error}" Margin="0,4,0,12" MinHeight="4" />
                                 <TextBlock Text="Job position" Style="{StaticResource Text.Label}" />

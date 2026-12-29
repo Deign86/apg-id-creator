@@ -128,6 +128,7 @@ public class WireFormatTests
     [InlineData("intern", "intern")]
     [InlineData("Intern", "intern")]
     [InlineData(" EMPLOYEE ", "employee")]
+    [InlineData("Partner", "partner")]
     [InlineData("volunteer", "")]
     [InlineData("", "")]
     public void What_is_sent_for_a_kind_is_what_would_be_read_back(string kept, string sent)

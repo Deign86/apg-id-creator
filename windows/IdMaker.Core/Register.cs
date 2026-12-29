@@ -46,7 +46,7 @@ public sealed record RegisterEntry
     public string Suffix { get; init; } = "";
     public string Role1 { get; init; } = "";
     public string Role2 { get; init; } = "";
-    /// <summary>Who the card is for: PersonKind.Employee or PersonKind.Intern. Empty on cards issued before the form asked.</summary>
+    /// <summary>Who the card is for: PersonKind.Employee, Intern or Partner. Empty on cards issued before the form asked.</summary>
     public string Kind { get; init; } = "";
 
     /// <summary>"12 Nov 2026", or empty when the date cannot be read.</summary>
@@ -188,12 +188,15 @@ public static class PersonKind
 {
     public const string Employee = "employee";
     public const string Intern = "intern";
+    /// <summary>Neither: someone the company works with, such as a virtual office client.</summary>
+    public const string Partner = "partner";
 
-    /// <summary>The kind as the register writes it, or "" when the text is neither.</summary>
+    /// <summary>The kind as the register writes it, or "" when the text is none of them.</summary>
     public static string Parse(string? text) => (text ?? "").Trim().ToLowerInvariant() switch
     {
         Employee => Employee,
         Intern => Intern,
+        Partner => Partner,
         _ => "",
     };
 }
@@ -727,7 +730,7 @@ public sealed partial class Register
         SignAs(fields, by);
         foreach (var field in RegisterFields.All.Where(f => f.OnlyWhenKnown))
         {
-            // a kind is "intern", "employee" or not there
+            // a kind is "intern", "employee", "partner" or not there
             if (field.Sent(e) is { Length: > 0 } known) fields[field.Name] = Str(known);
         }
         return new JsonObject { ["fields"] = fields };

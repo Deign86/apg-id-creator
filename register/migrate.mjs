@@ -80,10 +80,10 @@ export function parseCsv(text) {
   return rows.filter((r) => r.some((v) => v.trim().length > 0));
 }
 
-/** Who a card is for, as the register writes it (Register.cs, PersonKind.Parse): "intern", "employee", or "" when the text is neither. */
+/** Who a card is for, as the register writes it (Register.cs, PersonKind.Parse): "intern", "employee", "partner", or "" when the text is none of them. */
 export function kindOf(text) {
   const k = String(text ?? '').trim().toLowerCase();
-  return k === 'intern' || k === 'employee' ? k : '';
+  return k === 'intern' || k === 'employee' || k === 'partner' ? k : '';
 }
 
 /** The same person, whatever the case and spacing of the name. */

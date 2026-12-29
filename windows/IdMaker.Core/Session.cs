@@ -43,9 +43,10 @@ public sealed class RoleChoice
 
 /// <summary>Everything the front of one card is drawn from.</summary>
 /// <param name="SignatureSize">"Signature size on the card": times the size that fits the box, 1 when left out.</param>
+/// <param name="Kind">Who the card is for (PersonKind): a partner's number is labelled "PARTNER NO:".</param>
 public sealed record CardData(
     string Name, string Title, int Year, int? Seq,
-    RgbaImage? Photo, PhotoPlacement? Placement, Signature? Signature, double SignatureSize = 1);
+    RgbaImage? Photo, PhotoPlacement? Placement, Signature? Signature, double SignatureSize = 1, string Kind = "");
 
 /// <summary>A finished card waiting to print with the others.</summary>
 public sealed record JobCard(string Id, string Label, string Title, CardData Data, RegisterEntry Entry, bool Current);
@@ -89,7 +90,7 @@ public sealed partial class Session
         Field.Last => "last name", Field.First => "first name", Field.Middle => "middle name", Field.Suffix => "suffix",
         Field.NameFit => "a shorter name", Field.Title => "job title", Field.Title2 => "second role",
         Field.TitleFit => "a shorter job title", Field.Seq => "employee number", Field.Photo => "photo",
-        Field.Kind => "employee or intern",
+        Field.Kind => "employee, intern or partner",
         _ => "signature",
     };
 
@@ -136,7 +137,7 @@ public sealed partial class Session
     public string First { get; private set; } = "";
     public string Middle { get; private set; } = "";
     public string Suffix { get; private set; } = "";
-    /// <summary>Who the ID is for: PersonKind.Employee, PersonKind.Intern, or "" until it is chosen.</summary>
+    /// <summary>Who the ID is for: PersonKind.Employee, Intern or Partner, or "" until it is chosen.</summary>
     public string Kind { get; private set; } = "";
     public RoleChoice Role1 { get; } = new();
     public RoleChoice Role2 { get; } = new();
@@ -196,7 +197,7 @@ public sealed partial class Session
 
     public CardData CardData() => new(
         PrintedName, JobTitle, Year, SeqNumber,
-        Photo?.Image, Photo?.Check.Placement?.Adjusted(Adjust, Geometry.Photo), Signature, SignatureSize);
+        Photo?.Image, Photo?.Check.Placement?.Adjusted(Adjust, Geometry.Photo), Signature, SignatureSize, Kind);
 
     /// <summary>The most the signature can be made on this card's map; 1 with no signature.</summary>
     public double SignatureLargest => Signature is { HasInk: true } sig ? SignatureInk.Largest(Geometry.Signature, sig) : 1;
@@ -223,7 +224,7 @@ public sealed partial class Session
     }
 
     public CardTextLayout? TextLayout() =>
-        Measurer is null ? null : TextFit.Layout(Measurer, Geometry, PrintedName, JobTitle, Year, SeqNumber);
+        Measurer is null ? null : TextFit.Layout(Measurer, Geometry, PrintedName, JobTitle, Year, SeqNumber, Kind);
 
     /// <summary>What is wrong with each field; an empty string where nothing is.</summary>
     public Dictionary<Field, string> Problems()

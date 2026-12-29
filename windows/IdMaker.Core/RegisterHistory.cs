@@ -105,7 +105,7 @@ public sealed partial record Screen
     };
 
     private static string Said(IssuedChange c, string words) =>
-        words.Length == 0 ? "(blank)" : c.Field == "kind" ? (words == PersonKind.Intern ? "Intern" : "Employee") : words;
+        words.Length == 0 ? "(blank)" : c.Field == "kind" ? (words == PersonKind.Intern ? "Intern" : words == PersonKind.Partner ? "Partner" : "Employee") : words;
 
     /// <summary>What was corrected on an issued ID, newest first: when, by whom, and each field from what to what. "" when nothing was.</summary>
     public static string EditsTold(IReadOnlyList<IssuedEdit> edits) => string.Join("\n\n", edits.Select(edit =>
