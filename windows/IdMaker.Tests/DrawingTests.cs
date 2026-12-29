@@ -38,6 +38,10 @@ public class DrawingTests
         // the words, in reading order: the name, the title in capitals, the number
         var words = ops.OfType<WordOp>().ToList();
         Assert.Equal("Ana S. Reyes HR ASSOCIATE EMPLOYEE NO: APG - 2026 - 124", string.Join(" ", words.Select(w => w.Word)));
+        // a partner is not an employee, and the card does not call them one; an intern's card is as it was
+        string Drawn(string kind) => string.Join(" ", CardDrawing.Front(Measurer, CardGeometry.BuiltIn, Card() with { Kind = kind }, Ppm).OfType<WordOp>().Where(w => w.Font == CardFont.Number).Select(w => w.Word));
+        Assert.Equal("PARTNER NO: APG - 2026 - 124", Drawn(PersonKind.Partner));
+        Assert.All(new[] { "", PersonKind.Employee, PersonKind.Intern }, kind => Assert.Equal("EMPLOYEE NO: APG - 2026 - 124", Drawn(kind)));
         Assert.Equal(CardGeometry.BuiltIn.Name.Color, words[0].Color);
         Assert.Equal(CardFont.Name, words[0].Font);
         Assert.Equal(CardFont.Number, words[^1].Font);

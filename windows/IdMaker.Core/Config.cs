@@ -60,7 +60,7 @@ public enum MiddleNameStyle { Initial, Full, None }
 public static class CardConfig
 {
     public const string AppName = "Alpha Premier ID Maker";
-    public const string AppVersion = "2.4.0";          // stamped into every PDF's metadata
+    public const string AppVersion = "2.5.0";          // stamped into every PDF's metadata
 
     // Values the app's other files have to spell for themselves, because they
     // cannot read this one: the project files, the markup, the installer, the
@@ -143,6 +143,7 @@ public static class CardConfig
     public const string EmployeePrefix = "APG";
     public const int EmployeeDigits = 3;             // 122 -> "122", 7 -> "007"
     public const string EmployeeLabel = "EMPLOYEE NO: {prefix} - {year} - {seq}";
+    public const string PartnerLabel = "PARTNER NO: {prefix} - {year} - {seq}";     // a partner is not an employee, such as a virtual office client
     public const string EmployeePlaceholder = "___";
     public const int YearsBack = 2;                  // the year selector offers current-2 … current+1
     public const int YearsAhead = 1;
@@ -253,9 +254,9 @@ public static partial class Naming
     public static string Upper(string s) => s.ToUpper(EnUs);
     public static bool SameText(string a, string b) => string.Equals(a, b, StringComparison.OrdinalIgnoreCase);
 
-    /// <summary>"EMPLOYEE NO: APG - 2026 - 122" (seq null -> "___").</summary>
-    public static string EmployeeNoLine(int year, int? seq) =>
-        CardConfig.EmployeeLabel
+    /// <summary>"EMPLOYEE NO: APG - 2026 - 122", or "PARTNER NO: …" on a partner's card (seq null -> "___").</summary>
+    public static string EmployeeNoLine(int year, int? seq, string kind = "") =>
+        (kind == PersonKind.Partner ? CardConfig.PartnerLabel : CardConfig.EmployeeLabel)
             .Replace("{prefix}", CardConfig.EmployeePrefix)
             .Replace("{year}", year.ToString(CultureInfo.InvariantCulture))
             .Replace("{seq}", seq is null ? CardConfig.EmployeePlaceholder : PadSeq(seq.Value));

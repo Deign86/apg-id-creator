@@ -55,6 +55,23 @@ public class StepTests
     }
 
     [Fact]
+    public void A_partner_is_issued_as_one_and_the_card_says_partner_no()
+    {
+        var store = new MemoryStore();
+        var s = Make.Session(Make.LocalRegister(store), store);
+        Make.FillForm(s);
+        s.PickKind(PersonKind.Partner);
+        s.SetSeq("9001");
+        Assert.Equal("", s.Problems()[Field.Kind]);
+        Assert.Equal("PARTNER NO: APG - 2026 - 9001", string.Join(" ", s.TextLayout()!.EmployeeNo.Lines));
+        Assert.True(s.TextLayout()!.EmployeeNo.Fits);
+        Assert.Equal(PersonKind.Partner, s.CardData().Kind);
+        s.GoStep(Session.LastStep);
+        var issued = Assert.Single(s.MarkIssued());
+        Assert.Equal((PersonKind.Partner, "APG-2026-9001"), (issued.Kind, issued.Id));
+    }
+
+    [Fact]
     public void Who_the_id_is_for_is_asked_never_guessed_and_goes_on_the_record()
     {
         var store = new MemoryStore();
@@ -62,7 +79,7 @@ public class StepTests
         Make.FillForm(s);
         Assert.Equal(PersonKind.Employee, s.Kind);
 
-        // anything but the two choices is no choice, and the form does not go past the step without one
+        // anything but the three choices is no choice, and the form does not go past the step without one
         s.PickKind("contractor");
         Assert.Equal("", s.Kind);
         Assert.Equal("Required.", s.Problems()[Field.Kind]);
@@ -1131,10 +1148,13 @@ public class BatchTests
             "Aureo,Chris,IT Associate,122,a.png,intern\n" +
             "Reyes,Ana,HR Associate,123,a.png, Employee \n" +
             "Cruz,Juan,Driver,124,a.png,\n" +                 // left empty: an employee
-            "Lim,Bea,Driver,125,a.png,volunteer\n";           // neither
+            "Lim,Bea,Driver,125,a.png,volunteer\n" +         // none of them
+            "Tan,Leo,Partner,9001,a.png,partner\n";
         var outcome = Batch.Run(csv, new[] { "a.png" }, null, Services());
-        Assert.Equal(new[] { PersonKind.Intern, PersonKind.Employee, PersonKind.Employee }, outcome.Good.Select(r => r.Entry!.Kind));
-        Assert.Contains("neither “intern” nor “employee”", outcome.Results[3].Problem);
+        Assert.Equal(new[] { PersonKind.Intern, PersonKind.Employee, PersonKind.Employee, PersonKind.Partner }, outcome.Good.Select(r => r.Entry!.Kind));
+        // the card is drawn from the same answer
+        Assert.Equal(PersonKind.Partner, outcome.Good[^1].Data!.Kind);
+        Assert.Contains("“volunteer” is not “intern”, “employee” or “partner”", outcome.Results[3].Problem);
 
         // the example list HR is given to fill in is itself a list this reads, interns and all
         var example = Batch.ReadRows(Batch.CsvTemplate);

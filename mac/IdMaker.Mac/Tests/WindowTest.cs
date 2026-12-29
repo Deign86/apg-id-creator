@@ -161,11 +161,14 @@ internal static class WindowTest
         Press(window.NextButton);
         Check("with a name, Next opens the job title", s.StepIndex == (int)Step.Title);
 
-        // the Intern / Employee choice has to be made
+        // the employee, intern or partner choice has to be made
         window.TitleBox.SelectItem(1);
         Press(window.TitleBox);
         Press(window.NextButton);
         Check("without saying who the ID is for, it stays", s.StepIndex == (int)Step.Title);
+        window.KindBox.SelectItem(3);
+        Press(window.KindBox);
+        Check("choosing “A partner” is taken", s.Kind == PersonKind.Partner);
         window.KindBox.SelectItem(2);
         Press(window.KindBox);
         Check("choosing “An intern” is taken", s.Kind == PersonKind.Intern);

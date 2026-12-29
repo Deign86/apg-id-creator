@@ -15,7 +15,7 @@
 //   photo                       file name of the photo
 //   signature                   file name of a scanned signature (optional)
 //   replacement                 yes/true to allow an already-issued number
-//   kind                        intern or employee; employee when left out
+//   kind                        intern, employee or partner; employee when left out
 //                               (a list from before the column existed)
 //
 // Rows are never half-issued: a row that fails is skipped and reported, and
@@ -151,7 +151,7 @@ public static partial class Batch
         if (title.Length == 0) return Fail("No job title.");
         var kindText = Col(row, "kind");
         var kind = kindText.Length == 0 ? PersonKind.Employee : PersonKind.Parse(kindText);
-        if (kind.Length == 0) return Fail($"“{kindText}” is neither “intern” nor “employee”.");
+        if (kind.Length == 0) return Fail($"“{kindText}” is not “intern”, “employee” or “partner”.");
 
         var seqText = Col(row, "seq");
         if (CardRules.SeqNumber(seqText) is not { } seq) return Fail($"“{seqText}” is not an employee number (1–{CardRules.MostSeqDigits} digits).");
@@ -165,7 +165,7 @@ public static partial class Batch
             return Fail($"{id} is already issued to {already.Name}. Put “yes” in the replacement column to re-print it.");
 
         // text must fit the card
-        var layout = TextFit.Layout(s.Measurer, s.Geometry, name, title, year, seq);
+        var layout = TextFit.Layout(s.Measurer, s.Geometry, name, title, year, seq, kind);
         if (!layout.Name.Fits) return Fail("The name is too long for the card.");
         if (!layout.Title.Fits) return Fail("The job title is too long for the card.");
 
@@ -197,7 +197,7 @@ public static partial class Batch
             Line = line, Label = label, Ok = true, Id = id,
             Warnings = photo.Check.Warnings,
             NoSignature = signature is null,
-            Data = new CardData(name, title, year, seq, photo.Image, photo.Check.Placement, signature),
+            Data = new CardData(name, title, year, seq, photo.Image, photo.Check.Placement, signature, Kind: kind),
             Entry = RegisterEntry.Issue(
                 year, seq, name, title,
                 // an older list's whole name has no parts: only the surname is guessed, for the file name

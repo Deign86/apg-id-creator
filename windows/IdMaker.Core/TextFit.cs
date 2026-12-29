@@ -129,8 +129,8 @@ public static class TextFit
     }
 
     /// <summary>The three text boxes of one card, fitted.</summary>
-    public static CardTextLayout Layout(ITextMeasurer m, CardGeometry geo, string name, string title, int year, int? seq) =>
-        new(Fit(m, geo.Name, name), Fit(m, geo.Title, title), Fit(m, geo.EmployeeNo, Naming.EmployeeNoLine(year, seq)));
+    public static CardTextLayout Layout(ITextMeasurer m, CardGeometry geo, string name, string title, int year, int? seq, string kind = "") =>
+        new(Fit(m, geo.Name, name), Fit(m, geo.Title, title), Fit(m, geo.EmployeeNo, Naming.EmployeeNoLine(year, seq, kind)));
 
     /// <summary>Where to draw a fitted block at any resolution.</summary>
     public static TextPlacement Place(ITextMeasurer m, TextSpec spec, FittedText fit, double pxPerMm)

@@ -884,6 +884,8 @@ public class WindowTests
             Assert.Null(window.CmbKind.SelectedItem);
             window.CmbKind.SelectedIndex = 1;
             Assert.Equal(PersonKind.Intern, window.Session.Kind);
+            window.CmbKind.SelectedIndex = 2;
+            Assert.Equal(PersonKind.Partner, window.Session.Kind);
             window.CmbKind.SelectedIndex = 0;
             Assert.Equal(PersonKind.Employee, window.Session.Kind);
 
