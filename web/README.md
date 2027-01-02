@@ -40,7 +40,7 @@ web/
     wwwroot/css/app.css      the look, by the desktop's colour names
   e2e/                       end-to-end tests, and the server they run on
   build.sh                   builds it into dist/
-  vercel.json                how it is hosted: the build and the headers
+  wrangler.jsonc, _headers   how Cloudflare hosts it
 ```
 
 Two dependencies, besides .NET itself: `onnxruntime-web`, the browser
@@ -57,13 +57,14 @@ npm ci
 IDMAKER_FIREBASE_PROJECT_ID=demo-idmaker IDMAKER_FIREBASE_API_KEY=test-api-key npm run build
 npm run typecheck:e2e
 npm run test:e2e
+npm run test:e2e:published   # as Cloudflare serves it
 ```
 
 The first time, `npx @e2e-dev/web install chromium`. One file:
 `npx e2e run e2e/card.e2e.ts`. After a failure, read
 `.e2e/results/<test>/trace.md`.
 
-The tests use the built page with the headers `vercel.json` gives it, and
+The tests use the built page with the headers `_headers` gives it, and
 `windows/IdMaker.Tests/FakeFirebase.cs` in place of Firebase. Build with the
 two values above or signing in goes nowhere. No test uses a photo of a
 person: `e2e/support/made-up-person.png` is a drawing.
@@ -80,15 +81,18 @@ they are in Keystone's: they say which project to ask, and open nothing.
 
 Set up once, by someone who owns the repository on GitHub:
 
-1. On Vercel, **Add New → Project**, import this repository, and set
-   **Root Directory** to `web`. Leave "Include files outside the root
-   directory" on. The rest is in `vercel.json`.
-2. Under **Environment Variables**, add `IDMAKER_FIREBASE_PROJECT_ID` and
-   `IDMAKER_FIREBASE_API_KEY`, with the values the releases use. A
-   production build without them stops.
-3. Under **Settings → Build and Deployment → Deployment Checks**, add the
-   GitHub check **Web tests**.
-4. Add the site's own address under **Domains**.
+1. On Cloudflare, under **Workers & Pages**, create a Worker named
+   `apg-id-creator` from the Hello World template.
+2. Under **Manage Account → Account API Tokens**, create a token with the
+   role **Editor** for that Worker alone. In this repository's **Settings →
+   Secrets and variables → Actions**, keep it as the secret
+   `CLOUDFLARE_API_TOKEN`. The register it opens is the releases' own,
+   from the secrets `FIREBASE_PROJECT_ID` and `FIREBASE_API_KEY`.
+3. There too, add the variable `CLOUDFLARE_ACCOUNT_ID` last. Until it is
+   there, nothing is published.
+4. Run the **Web app** workflow on `main`.
+5. On the Worker, under **Settings → Domains & Routes**, add the address
+   as a custom domain.
 
 From then on it updates itself. Each merge to `main` is built, and published
 once Web tests has passed. A page already open looks for a newer version
