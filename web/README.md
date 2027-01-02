@@ -79,22 +79,27 @@ they are in Keystone's: they say which project to ask, and open nothing.
 
 ## Publishing
 
-Set up once, by someone who owns the repository on GitHub:
+Cloudflare hosts it, as a Worker named `apg-id-creator` that only serves
+files. It builds and publishes from this repository by itself, so no key
+is kept here. Set up once:
 
-1. On Cloudflare, under **Workers & Pages**, create a Worker named
-   `apg-id-creator` from the Hello World template.
-2. Under **Manage Account → Account API Tokens**, create a token with the
-   role **Editor** for that Worker alone. In this repository's **Settings →
-   Secrets and variables → Actions**, keep it as the secret
-   `CLOUDFLARE_API_TOKEN`. The register it opens is the releases' own,
-   from the secrets `FIREBASE_PROJECT_ID` and `FIREBASE_API_KEY`.
-3. There too, add the variable `CLOUDFLARE_ACCOUNT_ID` last. Until it is
-   there, nothing is published.
-4. Run the **Web app** workflow on `main`.
-5. On the Worker, under **Settings → Domains & Routes**, add the address
+1. On Cloudflare, under **Workers & Pages**, create a Worker with that name
+   from the Hello World template.
+2. On the Worker, under **Settings → Build**, connect this repository:
+   branch `main`, root directory `web`, build command `npm run build`,
+   deploy command `npx wrangler deploy`. Turn off builds for other branches.
+3. In the same place, add the build variables `NODE_VERSION` with the value
+   `22`, and `IDMAKER_FIREBASE_PROJECT_ID` and `IDMAKER_FIREBASE_API_KEY`
+   with the values the releases use. Cloudflare's build stops without them.
+4. In Firebase, under **Authentication → Settings → Authorized domains**,
+   add the site's own address.
+5. Merge something to `main`. Connecting alone publishes nothing.
+6. On the Worker, under **Settings → Domains & Routes**, add the address
    as a custom domain.
 
-From then on it updates itself. Each merge to `main` is built, and published
-once Web tests has passed. A page already open looks for a newer version
+From then on it updates itself with each merge to `main`. **Cloudflare does
+not wait for the tests**, so merge only when Web tests has passed on the
+pull request. To go back to an earlier version, choose it on the Worker
+under **Deployments** and roll back. A page already open looks for a newer version
 when it opens and every four hours, and offers it: **Later**, or **Update
 and restart**. It never restarts by itself, so an ID half made is safe.
