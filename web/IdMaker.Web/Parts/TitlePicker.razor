@@ -1,0 +1,30 @@
+@using Microsoft.AspNetCore.Components
+@* The job titles on offer, one to pick; a title this browser remembered can be dropped again. *@
+<div class="chips" role="radiogroup" aria-label="@Label">
+    @foreach (var title in Titles.Append(RoleChoice.Other).Where(t => !Session.SecondRoleHides(t, Hide)))
+    {
+        var value = title;
+        <span class="chip-wrap">
+            <label class="chip">
+                <input type="radio" name="@Group" id="@IdOf(value)" checked="@(Picked == value)" @onchange="() => OnPick.InvokeAsync(value)" />
+                <span>@(value == RoleChoice.Other ? "Other…" : value)</span>
+            </label>
+            @if (value != RoleChoice.Other && !TitleList.IsStandard(value))
+            {
+                <button type="button" class="chip-drop" aria-label="@($"Remove “{value}” from the list")" @onclick="() => OnForget.InvokeAsync(value)">×</button>
+            }
+        </span>
+    }
+</div>
+@code {
+    [Parameter, EditorRequired] public string Label { get; set; } = "";
+    [Parameter, EditorRequired] public string Group { get; set; } = "";
+    [Parameter, EditorRequired] public IReadOnlyList<string> Titles { get; set; } = Array.Empty<string>();
+    [Parameter] public string Picked { get; set; } = "";
+    [Parameter] public string Hide { get; set; } = "";
+    [Parameter] public EventCallback<string> OnPick { get; set; }
+    [Parameter] public EventCallback<string> OnForget { get; set; }
+
+    // where the cursor is sent: the one picked, or else the first of them
+    private string IdOf(string value) => value == Picked ? Group + "-picked" : value == Titles[0] ? Group + "-first" : Group + "-" + value.GetHashCode(StringComparison.Ordinal);
+}

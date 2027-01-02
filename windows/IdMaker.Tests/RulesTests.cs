@@ -118,4 +118,28 @@ public class RulesTests
         Assert.All(outcome.Results, r => Assert.True(r.Ok, r.Problem));
         Assert.Equal(new[] { 2026, 2026, 2025 }, outcome.Results.Select(r => r.Entry!.Year));
     }
+
+    [Fact]
+    public async Task A_batch_whose_pictures_are_waited_for_is_the_batch_that_opens_them_on_the_spot()
+    {
+        const string csv = "last,first,title,seq,photo,signature\r\nCruz,Ben,IT Associate,12,a.png,\r\nSy,Cy,IT Associate,13,gone.png,\r\nUy,Di,IT Associate,14,,\r\nUy,Di,IT Associate,12,a.png,\r\n";
+        var files = new[] { "a.png", "Di Uy.jpg" };
+        var open = new HashSet<string>();
+        Batch.Services Services(bool onlyWhenReady) => new(Make.LocalRegister(), new FakeMeasurer(), CardGeometry.BuiltIn,
+            path => onlyWhenReady && !open.Contains(path) ? (null, $"{path} was never made ready") : (Make.Silhouette(600, 1000, 60, 200, 260, 90, 40, 520), ""),
+            null, () => new DateTime(2026, 11, 17, 9, 30, 0));
+
+        var asked = new List<string?>();
+        var waited = await Batch.RunAsync(csv, files, null, Services(onlyWhenReady: true), async (photo, _) =>
+        {
+            await Task.Yield();
+            asked.Add(photo);
+            open.Clear();                       // one row's pictures at a time: a page has no room for them all
+            if (photo is not null) open.Add(photo);
+        });
+        var spot = Batch.Run(csv, files, null, Services(onlyWhenReady: false));
+
+        Assert.Equal(spot.Results.Select(r => (r.Id, r.Ok, r.Problem)), waited.Results.Select(r => (r.Id, r.Ok, r.Problem)));
+        Assert.Equal(new string?[] { "a.png", null, "Di Uy.jpg", "a.png" }, asked);
+    }
 }

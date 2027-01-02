@@ -1,0 +1,207 @@
+@using Microsoft.AspNetCore.Components
+@* Issued IDs: the list, the card of the one pressed, correcting or removing it, and the shared register's sign-in. *@
+@{ var s = Owner.Session; var v = View; var (shown, toggle) = Screen.IssuedFold(v.Rows.Count, _open); }
+@if (v.RefusedShown)
+{
+    <div class="refused" role="alert"><p class="error lines">@v.RefusedNote</p><button type="button" class="ghost" @onclick="() => Then(s.ClearRefused)">These cards are dealt with</button></div>
+}
+<p class="note">@v.Note <Info Label="Why the list matters">Every card you save is listed here and also written to the shared register, which is what the duplicate check reads.</Info></p>
+@if (v.SearchShown)
+{
+    <div class="field"><label for="issued-search">Find an ID by name or number</label>
+        <input id="issued-search" type="search" maxlength="60" autocomplete="off" @bind:get="v.Search" @bind:set="Search" @bind:event="oninput" /></div>
+}
+@if (v.Rows.Count > 0)
+{
+    <div class="wash">
+        <ul class="issued @(_open ? "open" : "")" id="issued-list" aria-label="Issued IDs">
+            @foreach (var row in v.Rows.Take(shown))
+            {
+                var (r, cut) = (row, row.Detail.IndexOf(" · ", StringComparison.Ordinal));
+                <li @key="r.Id + r.Head">
+                    <label class="tick"><input type="checkbox" aria-label="@r.TickSays" checked="@r.Ticked" @onchange="e => Then(() => s.TickIssued(r.Id, e.Value is true))" /></label>
+                    <button type="button" class="row-button @(r.Shown ? "shown" : "")" aria-label="@r.Says" @onclick="() => Then(() => { s.ShowIssued(r.Id); _reveal = true; })">
+                        <span><strong>@r.Head</strong><small>@r.When</small></span>
+                        <span>@(cut < 0 ? r.Detail : r.Detail[..cut])@if (cut >= 0) { <small>@r.Detail[(cut + 3)..]</small> }</span>
+                    </button>
+                </li>
+            }
+            @if (_open && v.More.Length > 0) { <li class="note">@v.More</li> }
+        </ul>
+        @if (toggle.Length > 0) { <button type="button" class="link" @onclick="() => _open = !_open">@toggle</button> }
+    </div>
+}
+@if (v.ReprintTicked.Length > 0) { <button type="button" class="strong" @onclick="() => Owner.StartReprint(s.ReprintTicked)">@v.ReprintTicked</button> }
+@if (v.Preview is { } p)
+{
+    <section class="issued-card" id="issued-card" aria-label="@p.Id">
+        <h3>@p.Id · @p.Name</h3>
+        <canvas id="issued-front" role="img" aria-label="@p.Says"></canvas>
+        <p class="note">@p.Note</p>
+        <button type="button" id="reprint-shown" class="strong" disabled="@(!p.ReprintEnabled)" @onclick="() => Owner.StartReprint(s.ReprintShown)">@p.ReprintTitle</button>
+        @if (p.ChangeShown)
+        {
+            <div class="row"><button type="button" id="edit-shown" class="ghost" disabled="@(!p.ChangeEnabled)" @onclick="Edit">@p.EditTitle</button>
+                <button type="button" id="remove-shown" class="ghost" disabled="@(!p.ChangeEnabled)" @onclick="Remove">@p.RemoveTitle</button></div>
+        }
+        @if (p.ReprintNote.Length > 0) { <p class="note">@p.ReprintNote</p> }
+        @if (p.Edits.Length > 0) { <h3>What was changed</h3><p class="lines">@p.Edits</p> }
+        @if (v.Correction is { } c)
+        {
+            <form id="correction" @onsubmit="Save" @onsubmit:preventDefault="true" novalidate>
+                <h3>@c.Head</h3>
+                @if (c.Note.Length > 0) { <p class="note">@c.Note</p> }
+                @Box(c, "edit-last", "Last name", Field.Last, c.Last, c.LastError, 40)
+                @Box(c, "edit-first", "First name", Field.First, c.First, c.FirstError, 40)
+                @Box(c, "edit-middle", "Middle name", Field.Middle, c.Middle, c.MiddleError, 40)
+                @Box(c, "edit-suffix", "Suffix (Jr., III)", Field.Suffix, c.Suffix, c.SuffixError, 10)
+                <div class="field"><label for="edit-kind">This ID is for</label>
+                    <select id="edit-kind" disabled="@(!c.Enabled)" @bind:get="c.Kind" @bind:set="k => Then(() => s.SetCorrection(Field.Kind, k ?? string.Empty))">
+                        @if (c.Kind.Length == 0) { <option value="">Choose</option> }
+                        <option value="employee">An employee</option><option value="intern">An intern</option><option value="partner">A partner</option>
+                    </select>
+                    @if (c.KindError.Length > 0) { <p class="error">@c.KindError</p> }
+                </div>
+                @Box(c, "edit-title", "Job position", Field.Title, c.Title, c.TitleError, 60)
+                @Box(c, "edit-title2", "Second position (if any)", Field.Title2, c.Title2, c.Title2Error, 60)
+                <div class="field"><label for="edit-seq">Employee number</label>
+                    <div class="row number"><span>@CardConfig.EmployeePrefix -</span>
+                        <select aria-label="Year of the employee number" disabled="@(!c.Enabled)" @bind:get="c.Year" @bind:set="y => Then(() => s.SetCorrectionYear(y))">@foreach (var y in c.Years) { <option value="@y">@y</option> }</select>
+                        <span>-</span>
+                        <input id="edit-seq" inputmode="numeric" maxlength="4" autocomplete="off" disabled="@(!c.Enabled)" @bind:get="c.Seq" @bind:set="t => Then(() => s.SetCorrection(Field.Seq, t ?? string.Empty))" @bind:event="oninput" /></div>
+                    <p class="@(c.NumberLineIsError ? "error" : "note")">@c.NumberLine</p>
+                </div>
+                @if (c.FitError.Length > 0) { <p class="error">@c.FitError</p> }
+                <div class="row"><button type="submit" id="edit-save" class="strong" disabled="@(!c.Enabled)">@c.SaveTitle</button>
+                    <button type="button" class="ghost" disabled="@(!c.Enabled)" @onclick="Cancel">@c.CancelTitle</button></div>
+            </form>
+        }
+    </section>
+}
+@if (v.IssuedSays.Length > 0) { <p class="@(v.IssuedSaysTone == Tone.Error ? "error" : v.IssuedSaysTone == Tone.Warning ? "warning" : "note")" role="alert" id="issued-says">@v.IssuedSays</p> }
+<div class="row">
+    <button type="button" class="ghost" disabled="@(!v.ExportEnabled)" @onclick="Export">Save the list as CSV</button>
+    <input type="file" id="register-file" class="file" aria-label="Choose a saved list of issued IDs" accept=".csv,text/csv" tabindex="-1" @onchange="Import" />
+    <button type="button" class="ghost" @onclick="@(() => Browser.Press("register-file"))">Bring in a saved list</button>
+</div>
+<hr />
+<h3>Shared register</h3>
+<p class="note">@v.Account</p>
+@if (v.SignInShown)
+{
+    <form @onsubmit="SignIn" @onsubmit:preventDefault="true">
+        <div class="field"><label for="email">Email</label><input id="email" type="email" autocomplete="username" @bind="_email" @bind:event="oninput" /></div>
+        <div class="field"><label for="password">Password</label><input id="password" type="password" autocomplete="current-password" @bind="_password" @bind:event="oninput" /></div>
+        <button type="submit" class="strong" disabled="@_busy">Sign in</button>
+    </form>
+}
+@if (v.SignedInShown)
+{
+    <div class="row"><button type="button" class="ghost" disabled="@_busy" @onclick="Check">Check the register</button><button type="button" class="ghost" @onclick="SignOut">Sign out</button></div>
+}
+<p class="note" role="status">@_said</p>
+@code {
+    [Parameter, EditorRequired] public Window Owner { get; set; } = null!;
+    [Parameter, EditorRequired] public RegisterView View { get; set; } = null!;
+    private bool _open, _busy, _reveal;
+    private string _said = "", _email = "", _password = "";
+
+    private RenderFragment Box(CorrectionView c, string id, string label, Field field, string value, string error, int max) =>
+        @<TextField Id="@id" Label="@label" Value="@value" Error="@error" Max="@max" Disabled="@(!c.Enabled)"
+                    Changed="t => Then(() => Owner.Session.SetCorrection(field, t))" Left="() => Leave(field)" />;
+
+    protected override void OnAfterRender(bool firstRender)
+    {
+        if (View.Preview is { } p && Owner.Loaded)
+            Browser.Show("issued-front", Owner.Renderer.Front(Owner.Session.Geometry, p.Card, CardConfig.PrintPxPerMm).ToJsonString());
+        if (_reveal) { _reveal = false; Browser.Reveal("issued-card"); }
+    }
+
+    // what the Session now holds is shown by the page, which hands this panel its view
+    private void Then(Action change) { change(); Owner.Refresh(); }
+
+    private void Search(string? text)
+    {
+        // what was found shows whole, not only its first three
+        if (!string.IsNullOrWhiteSpace(text)) _open = true;
+        Then(() => Owner.Session.SearchIssued(text ?? ""));
+        Browser.ScrollTop("issued-list");
+    }
+
+    private void Leave(Field field)
+    {
+        if (field is Field.Last or Field.First or Field.Middle or Field.Suffix && View.Correction is not null) Owner.Session.LeaveCorrection(field);
+        Owner.Refresh();
+    }
+
+    private async Task Edit()
+    {
+        await Owner.Session.EditIssued();
+        Owner.FocusNext("edit-last,edit-shown");        // when the boxes did not open, why not is beside Edit
+    }
+
+    private async Task Save()
+    {
+        var stop = await Owner.Session.SaveCorrection();
+        // the boxes are gone once it is saved, and then the cursor goes to Print again
+        Owner.FocusNext((stop switch
+        {
+            Field.Last => "edit-last", Field.First or Field.NameFit => "edit-first", Field.Middle => "edit-middle", Field.Suffix => "edit-suffix",
+            Field.Kind => "edit-kind", Field.Title or Field.TitleFit => "edit-title", Field.Title2 => "edit-title2", Field.Seq => "edit-seq",
+            _ => "edit-save",
+        }) + ",reprint-shown");
+    }
+
+    private void Cancel() { Owner.Session.CancelCorrection(); Owner.FocusNext("edit-shown"); }
+
+    private async Task Remove()
+    {
+        var asks = Owner.Session.RemoveIssuedAsks();
+        if (asks.Length == 0 || !await Owner.Ask(asks, "Remove")) return;
+        await Owner.Session.RemoveIssued();
+        Owner.FocusNext("remove-shown,rail-register");
+    }
+
+    private void Export()
+    {
+        var name = $"apg-id-register-{DateTime.Now.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)}.csv";
+        Browser.Download(name, "text/csv", System.Text.Encoding.UTF8.GetBytes(Owner.Session.RegisterCsv()));
+        _said = $"Saved {name}.";
+    }
+
+    private async Task Import()
+    {
+        if (ChosenFile.From(Browser.TakeChosen("register-file")).FirstOrDefault() is not { } file) return;
+        try { _said = Owner.Session.ImportRegister(await Browser.FileText(file.Id)); }
+        catch (System.Runtime.InteropServices.JavaScript.JSException e) { _said = $"That file couldn’t be read {Words.Why(e)}."; }
+        finally { Browser.ForgetFile(file.Id); }
+        Owner.Refresh();
+    }
+
+    private async Task SignIn()
+    {
+        if (_busy) return;
+        _busy = true;
+        _said = "Signing in…";
+        // the password is not kept anywhere, this box included: it has been handed over
+        var (email, password) = (_email, _password);
+        _password = "";
+        try
+        {
+            var result = await Owner.Session.SignIn(email, password);
+            _said = result.Message;
+            if (!result.Ok) Owner.FocusNext("password"); else Owner.Refresh();
+        }
+        finally { _busy = false; }
+    }
+
+    private void SignOut() { _said = Owner.Session.SignOut(); Owner.Refresh(); }
+
+    private async Task Check()
+    {
+        _busy = true;
+        _said = "Asking the register…";
+        try { _said = await Owner.Session.CheckRegister(); Owner.Refresh(); }
+        finally { _busy = false; }
+    }
+}

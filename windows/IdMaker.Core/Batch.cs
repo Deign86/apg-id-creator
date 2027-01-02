@@ -125,6 +125,17 @@ public static partial class Batch
 
     private static string Col(Dictionary<string, string> row, string name) => row.TryGetValue(name, out var v) ? v : "";
 
+    // the photo a row names, or else a file named after the person
+    private static string PhotoWanted(Dictionary<string, string> row)
+    {
+        var named = Col(row, "photo");
+        if (named.Length > 0) return named;
+        var parts = new NameParts(
+            Naming.CollapseSpaces(Col(row, "last")), Naming.CollapseSpaces(Col(row, "first")),
+            Naming.CollapseSpaces(Col(row, "middle")), Naming.CollapseSpaces(Col(row, "suffix")));
+        return parts.Last.Length > 0 || parts.First.Length > 0 ? Naming.ComposeName(parts) : Naming.CollapseSpaces(Col(row, "name"));
+    }
+
     private static BatchRowResult PrepareRow(Dictionary<string, string> row, Func<string?, string?> findPhoto,
         Func<string?, string?> findSignature, HashSet<string> seen, Services s)
     {
@@ -170,7 +181,7 @@ public static partial class Batch
         if (!layout.Title.Fits) return Fail("The job title is too long for the card.");
 
         var photoColumn = Col(row, "photo");
-        var photoPath = findPhoto(photoColumn.Length > 0 ? photoColumn : name);     // fall back to a file named after the person
+        var photoPath = findPhoto(PhotoWanted(row));
         if (photoPath is null) return Fail(photoColumn.Length > 0 ? $"No photo file named “{photoColumn}”." : "No photo column and no file matching the name.");
         var photoName = Path.GetFileName(photoPath);
         var (photoImage, photoError) = s.Decode(photoPath);
@@ -226,8 +237,36 @@ public static partial class Batch
             onProgress?.Invoke(results.Count + 1, rows.Count);
             results.Add(PrepareRow(row, findPhoto, findSignature, seen, services));
         }
-        return new BatchOutcome(results, results.Any(r => r.Ok) ? "" : "None of the rows could be used — see the list below.");
+        return Finished(results);
     }
+
+    /// <summary>
+    /// The same check where pictures cannot be opened on the spot: a browser
+    /// decodes a picture, and runs the background remover, only by being
+    /// waited for. `ready` is given the files each row will ask for, photo
+    /// first and null for none, before the row is looked at.
+    /// </summary>
+    public static async Task<BatchOutcome> RunAsync(string csvText, IEnumerable<string>? photoPaths, IEnumerable<string>? signaturePaths,
+        Services services, Func<string?, string?, Task> ready, Action<int, int>? onProgress = null)
+    {
+        var (rows, error) = ReadRows(csvText);
+        if (rows is null) return new BatchOutcome(Array.Empty<BatchRowResult>(), error);
+
+        var findPhoto = FileIndex(photoPaths);
+        var findSignature = FileIndex(signaturePaths);
+        var seen = new HashSet<string>();
+        var results = new List<BatchRowResult>();
+        foreach (var row in rows)
+        {
+            onProgress?.Invoke(results.Count + 1, rows.Count);
+            await ready(findPhoto(PhotoWanted(row)), findSignature(Col(row, "signature")));
+            results.Add(PrepareRow(row, findPhoto, findSignature, seen, services));
+        }
+        return Finished(results);
+    }
+
+    private static BatchOutcome Finished(List<BatchRowResult> results) =>
+        new(results, results.Any(r => r.Ok) ? "" : "None of the rows could be used — see the list below.");
 
     /// <summary>The file a batch is saved as, and the title inside it.</summary>
     public static (string FileName, string Title) FileFor(int cards, bool sheets, DateTime now)

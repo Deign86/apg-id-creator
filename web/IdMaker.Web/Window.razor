@@ -1,0 +1,395 @@
+@* The page: what the desktop apps' window is. It shows what the Session holds and passes on what the operator
+   does; Core decides the rest (Screen.From). The words are the desktop window's. *@
+@{
+    var s = _session;
+    var m = Screen.From(s, State());
+    var step = s.StepIndex;
+    _tool = m.Tools.Open;            // the design can only be changed before an ID is started: Core shuts its drawer once one is
+}
+<div class="window @(m.Tools.Open is null ? "" : "tool-open") @(_editingMap ? "editing" : "")">
+    <header class="rail">
+        <div class="brand"><img src="art/icon.png" alt="" width="32" height="32" /><div><small>Alpha Premier</small><h1>ID Maker</h1></div></div>
+        <nav aria-label="Tools">
+            <span class="kicker">Tools</span>
+            <button type="button" id="rail-register" aria-expanded="@Says(m.Tools.Open == ToolKey.Register)" @onclick="() => Rail(ToolKey.Register)">Issued IDs@(m.Tools.Issued > 0 ? $" {m.Tools.Issued}" : "")</button>
+            <button type="button" id="rail-batch" aria-expanded="@Says(m.Tools.Open == ToolKey.Batch)" @onclick="() => Rail(ToolKey.Batch)">Batch from CSV</button>
+            <button type="button" id="rail-printer" aria-expanded="@Says(m.Tools.Open == ToolKey.Printer)" @onclick="() => Rail(ToolKey.Printer)">Printer setting</button>
+            @if (m.Tools.DesignOffered)
+            {
+                <button type="button" id="rail-design" aria-expanded="@Says(m.Tools.Open == ToolKey.Design)" @onclick="() => Rail(ToolKey.Design)">Card design</button>
+            }
+        </nav>
+        <div class="rail-foot">
+            <fieldset class="segmented" aria-label="Appearance">
+                @foreach (var (key, says) in new[] { ("system", "Device"), ("light", "Light"), ("dark", "Dark") })
+                {
+                    <label><input type="radio" name="appearance" checked="@(_theme == key)" @onchange="() => Theme(key)" /><span>@says</span></label>
+                }
+            </fieldset>
+            <small>Version @CardConfig.AppVersion, web</small>
+        </div>
+    </header>
+
+    <section class="stage" aria-label="The card" id="stage">
+        @if (m.Stage.SideTabsShown && m.Stage.CardShown)
+        {
+            <fieldset class="segmented sides" aria-label="Side of the card">
+                <label><input type="radio" name="side" checked="@_front" @onchange="() => _front = true" /><span>Front</span></label>
+                <label><input type="radio" name="side" checked="@(!_front)" @onchange="() => _front = false" /><span>Back</span></label>
+            </fieldset>
+        }
+        @if (m.Stage.LoadingShown) { <p class="loading" role="status">@m.Stage.LoadingText</p> }
+        @if (m.Stage.CardShown)
+        {
+            <div class="card @(m.Photo.CanDrag ? "drag" : "") @(step == (int)Step.Photo ? "photo-step" : "") @(m.Photo.CanDrag || Screen.CanSizeSignature(s, _front, _editingMap) ? "sizes" : "")" id="card-surface"
+                 @onpointerdown="While(m.Photo.CanDrag, CardDown)" @onpointermove="While(_drag is not null, CardMove)"
+                 @onpointerup="While(_drag is not null, CardUp)" @onpointercancel="While(_drag is not null, CardUp)" @onwheel="CardWheel">
+                <canvas id="card" role="img" aria-label="@m.Stage.CardSays"></canvas>
+                @if (_front && !_editingMap && Landing(step) is { } at)
+                {
+                    <div class="landing" style="@at.Style" aria-hidden="true"><span>@at.Label</span></div>
+                }
+                @if (_editingMap) { <MapBoxes @ref="_map" Store="_templates" Moved="MapMoved" /> }
+            </div>
+        }
+        @if (m.Stage.SheetShown)
+        {
+            var sheet = s.SheetPreview();
+            <canvas id="sheet" class="sheet" role="img" aria-label="@(sheet?.Says ?? "")"></canvas>
+            @if (sheet is { NavShown: true })
+            {
+                <div class="row pages">
+                    <button type="button" class="ghost" disabled="@(!sheet.PreviousEnabled)" @onclick="() => s.TurnPreviewPage(-1)">Previous page</button>
+                    <span>@sheet.Caption</span>
+                    <button type="button" class="ghost" disabled="@(!sheet.NextEnabled)" @onclick="() => s.TurnPreviewPage(1)">Next page</button>
+                </div>
+            }
+        }
+        <p class="caption">@m.Stage.Caption</p>
+        @if (m.Job.Shown)
+        {
+            <details class="job">
+                <summary>In this print <span>@m.Job.Count</span></summary>
+                <ul>
+                    @for (var i = 0; i < m.Job.Rows.Count; i++)
+                    {
+                        var (at, row) = (i, m.Job.Rows[i]);
+                        <li><span>@row.Text</span>
+                            @if (row.Current) { <small>on screen</small> }
+                            else { <button type="button" class="ghost" aria-label="@row.RemoveSays" @onclick="() => Go(() => s.RemoveFromQueue(at))">Remove</button> }
+                        </li>
+                    }
+                </ul>
+                @if (m.Job.NoteShown) { <p class="note">@m.Job.Note</p> }
+            </details>
+            @if (m.Job.CancelAddShown) { <button type="button" class="ghost" @onclick="CancelAdd">Stop adding and go back to the print</button> }
+        }
+    </section>
+
+    @if (m.Tools.Open is { } tool)
+    {
+        @if (!_editingMap) { <div class="veil" @onclick="CloseTool"></div> }
+        <aside class="drawer" aria-labelledby="drawer-title" id="drawer">
+            <header><h2 id="drawer-title">@m.Tools.DrawerTitle</h2><button type="button" id="tool-close" class="ghost" @onclick="CloseTool">Close</button></header>
+            <div class="drawer-body">
+                @switch (tool)
+                {
+                    case ToolKey.Register when m.Register is { } register: <RegisterTool Owner="this" View="register" /> break;
+                    case ToolKey.Batch: <BatchTool Run="_batch" /> break;
+                    case ToolKey.Printer: @PrinterTool break;
+                    case ToolKey.Design: @DesignTool break;
+                }
+            </div>
+        </aside>
+    }
+
+    <main class="form" inert="@_editingMap">
+        <ol class="steps">
+            @for (var i = 0; i < m.Chips.Count; i++)
+            {
+                var (at, chip) = (i, m.Chips[i]);
+                <li><button type="button" class="@(chip.Current ? "current" : chip.Done ? "done" : chip.Locked ? "locked" : "")" aria-label="@chip.Says" aria-current="@(chip.Current ? "step" : null)"
+                            title="@(chip.ToolTip.Length > 0 ? chip.ToolTip : null)" @onclick="() => Move(() => s.ChipPressed(at))">@if (chip.Locked) { <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 11h14a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2zM7 11V7a5 5 0 0 1 10 0v4" /></svg> }@chip.Short</button></li>
+            }
+        </ol>
+        @if (m.Reprint.Shown)
+        {
+            <div class="wash" role="status">
+                <strong class="@(m.Reprint.HeadIsWarning ? "warning" : "")">@m.Reprint.Head</strong>
+                @if (m.Reprint.Note.Length > 0) { <p class="note">@m.Reprint.Note</p> }
+                <button type="button" class="link" @onclick="() => SkipReprint(m.Reprint.SkipAsks)">@m.Reprint.SkipTitle</button>
+            </div>
+        }
+        <form class="inset" id="step" @onsubmit="Next" @onsubmit:preventDefault="true" novalidate>
+            @* Enter in a box moves on, as in the desktop window *@
+            <button type="submit" hidden disabled="@(step == Session.LastStep)"></button>
+            @switch (step)
+            {
+                case (int)Step.Name: @NameStep(m.Name) break;
+                case (int)Step.Title: @TitleStep(m) break;
+                case (int)Step.Photo: @PhotoStep(m.Photo) break;
+                case (int)Step.Sign: @SignStep(m.Sign) break;
+                default: @if (m.Check is { } check) { @CheckStep(check) } break;
+            }
+        </form>
+        <footer>
+            @if (m.Footer.BackShown) { <button type="button" class="ghost" @onclick="() => Go(s.Back)">Back</button> }
+            <span class="push"></span>
+            @if (m.Footer.NextShown) { <button type="button" class="primary" id="next" disabled="@(!m.Footer.NextEnabled)" @onclick="Next">@m.Footer.NextTitle</button> }
+            @if (m.Check is { Saved: false } saving)
+            {
+                <button type="button" class="ghost" disabled="@(!saving.PicturesEnabled)" @onclick="SavePictures">Save as pictures</button>
+                <button type="button" class="primary" id="save" disabled="@(!saving.SaveEnabled)" @onclick="SavePrint">@saving.SaveTitle</button>
+            }
+            @if (m.Check is { Saved: true })
+            {
+                <button type="button" class="ghost" @onclick="DownloadPrint">Download it again</button>
+                <button type="button" class="primary" id="new-id" @onclick="NewId">Start a new ID</button>
+            }
+        </footer>
+        @if (m.Footer.BlockedShown) { <p class="error" role="alert">@m.Footer.BlockedText</p> }
+        @if (m.Footer.StatusShown) { <p class="note" role="status">@m.Footer.StatusText</p> }
+    </main>
+
+    @if (_signing) { <SignScreen Signer="@s.First.Trim()" Existing="s.Signature as DrawnSignature" Done="Signed" /> }
+    @if (_asking is { } ask)
+    {
+        <dialog id="ask" role="alertdialog" aria-labelledby="ask-words" @oncancel="() => Answer(false)" @oncancel:preventDefault="true">
+            <p id="ask-words">@ask.Question</p>
+            <div class="row"><button type="button" class="ghost" @onclick="() => Answer(false)">Cancel</button><button type="button" class="strong" @onclick="() => Answer(true)">@ask.Yes</button></div>
+        </dialog>
+    }
+</div>
+
+@code {
+    /* ---- the steps -------------------------------------------------- */
+
+    private RenderFragment NameStep(NameView v) => @<div>
+        <h2>ID holder information</h2>
+        <TextField Id="last" Label="Last name" Value="@_session.Last" Error="@v.LastError" Changed="t => _session.SetNamePart(Field.Last, t)" Left="() => _session.LeaveNamePart(Field.Last)" />
+        <TextField Id="first" Label="First name" Value="@_session.First" Error="@v.FirstError" Changed="t => _session.SetNamePart(Field.First, t)" Left="() => _session.LeaveNamePart(Field.First)" />
+        <div class="two">
+            <TextField Id="middle" Label="Middle name" Value="@_session.Middle" Error="@v.MiddleError" Changed="t => _session.SetNamePart(Field.Middle, t)" Left="() => _session.LeaveNamePart(Field.Middle)" />
+            <TextField Id="suffix" Label="Suffix (Jr., III)" Max="10" Value="@_session.Suffix" Error="@v.SuffixError" Changed="t => _session.SetNamePart(Field.Suffix, t)" Left="() => _session.LeaveNamePart(Field.Suffix)" />
+        </div>
+        @if (v.Preview.Length > 0) { <p class="@(v.PreviewIsError ? "error" : "")" role="status">@v.Preview</p> }
+    </div>;
+
+    private RenderFragment Kinds(string id, string picked, string error, bool disabled, Action<string> pick) => @<div class="field">
+        <label for="@id">This ID is for</label>
+        <select id="@id" disabled="@disabled" aria-invalid="@(error.Length > 0 ? "true" : null)" @bind:get="picked" @bind:set="k => pick(k ?? string.Empty)">
+            @if (picked.Length == 0) { <option value="">Choose</option> }
+            <option value="employee">An employee</option><option value="intern">An intern</option><option value="partner">A partner</option>
+        </select>
+        @if (error.Length > 0) { <p class="error">@error</p> }
+    </div>;
+
+    private RenderFragment TitleStep(Screen m) => @<div>
+        <h2>Select job position</h2>
+        @Kinds("kind", _session.Kind, m.Title.KindError, false, _session.PickKind)
+        <div class="field">
+            <span class="label">Job position</span>
+            <TitlePicker Label="Job title" Group="role1" Titles="_session.TitleOptions()" Picked="@_session.Role1.Pick" OnForget="_session.ForgetTitle"
+                         OnPick="t => { _session.PickRole1(t); if (t == RoleChoice.Other) _focus = TitleCustomId; }" />
+            @if (m.Title.CustomShown)
+            {
+                <input id="@TitleCustomId" aria-label="Job title" maxlength="60" autocomplete="off" @bind:get="_session.Role1.Custom" @bind:set="t => _session.TypeRole1(t ?? string.Empty)" @bind:event="oninput" @onblur="() => _session.Touch(Field.Title)" />
+            }
+            @if (m.Title.TitleError.Length > 0) { <p class="error">@m.Title.TitleError</p> }
+        </div>
+        @if (m.Title.SecondShown)
+        {
+            <div class="field">
+                <div class="row"><span class="label push">Second position</span><button type="button" class="link" aria-label="Remove the second position" @onclick="_session.RemoveSecondRole">Remove</button></div>
+                <TitlePicker Label="Second role" Group="role2" Titles="_session.TitleOptions()" Picked="@_session.Role2.Pick" Hide="@_session.Role1.Value" OnForget="_session.ForgetTitle"
+                             OnPick="t => { _session.PickRole2(t); if (t == RoleChoice.Other) _focus = Title2CustomId; }" />
+                @if (m.Title.SecondCustomShown)
+                {
+                    <input id="@Title2CustomId" aria-label="Second role" maxlength="60" autocomplete="off" @bind:get="_session.Role2.Custom" @bind:set="t => _session.TypeRole2(t ?? string.Empty)" @bind:event="oninput" @onblur="() => _session.Touch(Field.Title2)" />
+                }
+                @if (m.Title.SecondError.Length > 0) { <p class="error">@m.Title.SecondError</p> }
+            </div>
+        }
+        @if (m.Title.AddSecondShown) { <button type="button" class="ghost" @onclick="_session.AddSecondRole">Add a second position</button> }
+        @if (m.Title.FitError.Length > 0) { <p class="error">@m.Title.FitError</p> }
+        <hr />
+        <h3>Enter employee number</h3>
+        <div class="row number">
+            <span>@CardConfig.EmployeePrefix -</span>
+            <select id="year" aria-label="Year of issue" @bind:get="_session.Year" @bind:set="_session.SetYear" @onfocus="() => _onNumber = true">
+                @foreach (var y in _session.YearsOffered()) { <option value="@y">@y</option> }
+            </select>
+            <span>-</span>
+            <input id="seq" aria-label="Employee number" inputmode="numeric" maxlength="4" autocomplete="off" aria-invalid="@(m.Number.LineIsError ? "true" : null)" aria-describedby="seq-line"
+                   @bind:get="_session.Seq" @bind:set="t => _session.SetSeq(t ?? string.Empty)" @bind:event="oninput" @onfocus="() => _onNumber = true" @onblur="() => { _onNumber = false; _session.Touch(Field.Seq); }" />
+        </div>
+        <p id="seq-line" class="@(m.Number.LineIsError ? "error" : "note")" role="status">@m.Number.Line</p>
+        @if (m.Number.ReissueShown)
+        {
+            <label class="check"><input type="checkbox" @bind:get="_session.Reissue" @bind:set="_session.SetReissue" />Replacement card</label>
+            <p class="note">Only when printing the same person’s card again (lost, damaged, name change).</p>
+        }
+    </div>;
+
+    private static string ToneClass(Tone tone) => tone switch { Tone.Error => "error", Tone.Warning => "warning", _ => "note" };
+
+    private RenderFragment PhotoStep(PhotoView v) => @<div @ondrop="PhotoDropped">
+        <h2>ID holder’s photo</h2>
+        <input type="file" id="photo-file" class="file" aria-label="Choose the photo" accept="image/png,image/jpeg,image/webp" tabindex="-1" @onchange="PhotoChosen" />
+        <button type="button" id="photo" class="@(v.HasPhoto ? "ghost" : "strong")" disabled="@(!v.ButtonEnabled)" @onclick="@(() => Browser.Press("photo-file"))">@v.ButtonTitle</button>
+        @if (v.HasPhoto) { <p class="note">@v.FileName</p> }
+        <p class="@ToneClass(v.Tone)" role="status">@v.Message</p>
+        @if (v.HasPhoto)
+        {
+            <details open>
+                <summary>Adjust position and size</summary>
+                <p class="note">You can also drag the photo on the card, and turn the mouse wheel over it to resize it.</p>
+                <div class="row">
+                    @foreach (var (arrow, says, dx, dy) in new[] { ("←", "left", -1, 0), ("↑", "up", 0, -1), ("↓", "down", 0, 1), ("→", "right", 1, 0) })
+                    {
+                        <button type="button" class="ghost square" aria-label="@($"Move the photo {says}")" @onclick="() => { _session.Nudge(dx * CardConfig.Photo.NudgeStepMm, dy * CardConfig.Photo.NudgeStepMm); _front = true; }">@arrow</button>
+                    }
+                    <span class="push"></span>
+                    <button type="button" class="link" aria-label="Put the photo back where the app placed it" disabled="@(!v.ResetEnabled)" @onclick="_session.ResetAdjust">Reset</button>
+                </div>
+                <div class="row slider">
+                    <label for="zoom">Size</label>
+                    <input type="range" id="zoom" min="50" max="150" step="5" @bind:get="v.ZoomPercent" @bind:culture="CultureInfo.InvariantCulture" @bind:set="z => { _session.SetZoom(z / 100); _front = true; }" @bind:event="oninput" />
+                    <output for="zoom">@v.ZoomText</output>
+                </div>
+            </details>
+        }
+        <details open="@v.WantsPrompt">
+            <summary>@v.GuideLabel</summary>
+            <p class="note">A photo against a plain wall usually fixes it. Or:</p>
+            <ol class="guide">
+                <li><strong>Get the prompt</strong>
+                    <div class="row"><button type="button" class="ghost" @onclick="CopyPrompt">Copy the prompt</button><button type="button" class="link" @onclick="() => _showPrompt = !_showPrompt">@(_showPrompt ? "Hide the prompt" : "Show the prompt")</button></div>
+                    <p class="note" role="status">@_copySays</p>
+                    @if (_showPrompt) { <textarea id="prompt" readonly rows="6" aria-label="The prompt to paste">@CardConfig.PhotoPrompt</textarea> }
+                </li>
+                <li><strong>Paste it in the company AI</strong><p class="note">Gemini or ChatGPT, signed in to the company’s enterprise account, with the photo attached.</p></li>
+                <li><strong>Choose the result here</strong><p class="note">The app takes the green away itself.</p></li>
+            </ol>
+            <p class="note"><strong>Photos are personal data: company account only.</strong> Never a personal login, and check the face still looks like the person before choosing it.</p>
+        </details>
+    </div>;
+
+    private RenderFragment SignStep(SignView v) => @<div>
+        <h2>ID holder’s signature</h2>
+        <canvas id="signature" class="pad small" role="img" aria-label="@(v.HasSignature ? "The signature" : "No signature yet")"></canvas>
+        <div class="row">
+            <button type="button" id="sign-now" class="@(v.HasSignature ? "ghost" : "strong")" @onclick="SignNow">@v.ButtonTitle</button>
+            <input type="file" id="scan-file" class="file" aria-label="Choose the scanned signature" accept="image/png,image/jpeg,image/webp" tabindex="-1" @onchange="ScanChosen" />
+            <button type="button" class="ghost" aria-label="Use a scanned signature instead" @onclick="@(() => Browser.Press("scan-file"))">Use a scan</button>
+            <button type="button" class="ghost" disabled="@(!v.HasSignature)" @onclick="ClearSignature">Clear</button>
+        </div>
+        @if (v.SizeShown)
+        {
+            <div class="row slider">
+                <label for="sign-size">Size on the card</label>
+                <input type="range" id="sign-size" min="@N(v.SizeMinPercent)" max="@N(v.SizeMaxPercent)" step="1" @bind:get="v.SizePercent" @bind:culture="CultureInfo.InvariantCulture" @bind:set="p => { _session.SetSignatureSize(p / 100); _front = true; }" @bind:event="oninput" />
+                <output for="sign-size">@v.SizeText</output>
+                <button type="button" class="link" aria-label="Put the signature back to the size that fits its box" disabled="@(!v.SizeResetEnabled)" @onclick="() => _session.SetSignatureSize(1)">Fit the box</button>
+            </div>
+        }
+        <p class="note">@(_readingScan ? "Reading the signature…" : v.Help)</p>
+        @if (v.MessageShown) { <p class="error" role="alert">@v.Message</p> }
+        <p class="note">@v.TabletNote</p>
+    </div>;
+
+    private RenderFragment CheckStep(CheckView v) => @<div>
+        <h2>@v.Heading</h2>
+        @if (v.Saved)
+        {
+            <p>Saved <strong>@_savedName</strong> to this device’s downloads. Print it at 100% (not “fit to page”).</p>
+            @if (_savedNote.Length > 0) { <p class="warning" role="alert">@_savedNote</p> }
+        }
+        else
+        {
+            @if (v.SubShown) { <p class="note">@v.Sub</p> }
+            @if (v.SummaryShown)
+            {
+                <div class="summary">
+                    <canvas id="summary" role="img" aria-label="The front of the card"></canvas>
+                    <dl>
+                        @foreach (var (term, value, says, at) in new[] { ("Name", v.SummaryName, "Edit the name", 0), ("Job title", v.SummaryTitle, "Edit the job title", 1), ("Employee number", v.SummaryNumber, "Edit the employee number", 1) })
+                        {
+                            <div><dt>@term</dt><dd>@value</dd><button type="button" class="link" aria-label="@says" @onclick="() => Go(() => _session.GoStep(at))">Edit</button></div>
+                        }
+                    </dl>
+                </div>
+            }
+            @if (v.WarningShown) { <p class="warning"><strong>Check the photo.</strong> @v.Warning</p> }
+            <h3>Printing</h3>
+            <fieldset class="segmented wide" aria-label="How it is printed">
+                <label><input type="radio" name="layout" checked="@(_session.Layout == SheetMode.Pairs)" @onchange="() => _session.SetLayout(SheetMode.Pairs)" /><span>Side by side</span></label>
+                <label><input type="radio" name="layout" checked="@(_session.Layout == SheetMode.Duplex)" @onchange="() => _session.SetLayout(SheetMode.Duplex)" /><span>Both sides of the paper</span></label>
+            </fieldset>
+            <div class="two">
+                <div class="field"><label for="paper">Paper</label><select id="paper" @bind:get="_session.Paper" @bind:set="p => _session.SetPaper(p ?? string.Empty)">@Papers</select></div>
+                <div class="field"><label for="copies">@v.CopiesLabel</label>
+                    <div class="row copies">
+                        <button type="button" class="ghost square" aria-label="One fewer copy" disabled="@(!v.CopiesDownEnabled)" @onclick="() => _session.NudgeCopies(-1)">−</button>
+                        <input id="copies" inputmode="numeric" maxlength="4" @bind:get="v.CopiesText" @bind:set="CopiesTyped" />
+                        <button type="button" class="ghost square" aria-label="One more copy" disabled="@(!v.CopiesUpEnabled)" @onclick="() => _session.NudgeCopies(1)">+</button>
+                    </div>
+                </div>
+            </div>
+            <p class="note">@v.PrintNote</p>
+            <button type="button" class="ghost" disabled="@(!v.AddAnotherEnabled)" @onclick="() => Go(() => _session.AddAnother())">@v.AddAnotherTitle</button>
+            @if (_saveError.Length > 0) { <p class="error" role="alert">@_saveError</p> }
+            <p class="note" role="status">@(_picturesSaid.Length > 0 ? _picturesSaid : v.FileLine)</p>
+        }
+    </div>;
+
+    /* ---- the two small tools ---------------------------------------- */
+
+    private RenderFragment PrinterTool => @<div>
+        <div class="field">
+            <label for="flip">How your printer turns the paper over</label>
+            <select id="flip" @bind:get="Flip" @bind:set="v => Flip = v ?? string.Empty"><option value="long">On the long edge (usual)</option><option value="short">On the short edge</option></select>
+            <Info Label="What this decides">Set this once. It decides how the sheet of backs is reversed, so each back lands behind the right front. If the backs come out behind the wrong people, change it and print again. Only for printing both sides.</Info>
+        </div>
+        <label class="check"><input type="checkbox" @bind:get="_session.RotateBack" @bind:set="_session.SetRotateBack" />Turn the back upside down</label>
+        <p class="note">Only if printed cards come out with the back upside down. Remembered on this computer.</p>
+    </div>;
+
+    private string Flip
+    {
+        get => _session.Flip == DuplexFlip.ShortEdge ? "short" : "long";
+        set => _session.SetFlip(value == "short" ? DuplexFlip.ShortEdge : DuplexFlip.LongEdge);
+    }
+
+    private RenderFragment DesignTool => @<div>
+        <p>Now using <strong>@_templates.DesignName</strong>.</p>
+        @if (_editingMap)
+        {
+            <p class="note">Drag a box to move it, its corner to resize it. With a box selected, the arrow keys move it by a quarter of a millimetre, and Shift with an arrow key resizes it. Tab moves between boxes.</p>
+            <p role="status">@(_map?.Readout() ?? "")</p>
+            <div class="row"><button type="button" class="strong" @onclick="() => FinishAdjusting(_design.Keep)">Keep this map</button><button type="button" class="ghost" @onclick="() => FinishAdjusting(_design.Discard)">Discard changes</button></div>
+            <button type="button" class="link" @onclick="_design.ResetBoxes">Put the boxes back where the built-in design has them</button>
+        }
+        else
+        {
+            <button type="button" id="map-show" class="strong" @onclick="StartAdjusting">Show the map</button>
+            <p class="note">The boxes for the photo, name, job title, number, signature and QR, drawn over the card. Drag them anywhere.</p>
+            <h3>Use different artwork</h3>
+            <p class="note">Both at 638 × 1011 pixels. The map stays where it is, so check it afterwards.</p>
+            @Artwork(true, "Choose the front", _frontFile?.Name ?? "No front chosen.")
+            @Artwork(false, "Choose the back", _backFile?.Name ?? "No back chosen.")
+            <button type="button" class="ghost" disabled="@(_frontFile is null || _backFile is null)" @onclick="UseArtwork">Use this artwork</button>
+            @if (_templates.IsCustom) { <button type="button" class="link" @onclick="BackToBuiltIn">Go back to the built-in design</button> }
+        }
+        <p class="note" role="status">@_designSaid</p>
+        @if (_contrast.Head.Length > 0) { <p class="warning">@_contrast.Head</p> @foreach (var line in _contrast.Lines) { <p class="note">@line</p> } }
+    </div>;
+
+    private RenderFragment Artwork(bool front, string says, string chosen) => @<div class="field">
+        <input type="file" id="@(front ? "front-file" : "back-file")" class="file" aria-label="@says" accept="image/png,image/jpeg,image/webp" tabindex="-1" @onchange="() => ArtworkChosen(front)" />
+        <button type="button" class="ghost" @onclick="@(() => Browser.Press(front ? "front-file" : "back-file"))">@says</button>
+        <p class="note">@chosen</p>
+    </div>;
+
+    private static RenderFragment Papers => @<text>@foreach (var p in CardConfig.Papers) { <option value="@p.Key">@p.Label</option> }</text>;
+}

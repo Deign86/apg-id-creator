@@ -1,0 +1,69 @@
+@using Microsoft.AspNetCore.Components
+@* Batch from CSV: what goes in, how it prints, and what became of each row. *@
+<p class="note">Make many cards in one go, from a list. <Info Label="What the list needs">Columns: last, first, title, seq, and optionally middle, suffix, title2, year, photo, signature, replacement. Photos and signatures are matched to the list by file name.</Info></p>
+<button type="button" class="link" @onclick="Example">Save an example list to fill in</button>
+<div class="wash">
+    @Row("1", "The list", _chosen.List, "batch-list", "Choose the list (CSV)", ".csv,text/csv", false, Run.List is not null, Run.TakeList)
+    @Row("2", "The photos", _chosen.Photos, "batch-photos", "Choose the photos", Images, true, Run.Photos.Count > 0, Run.TakePhotos)
+    @Row("3", "Signatures", _chosen.Signatures, "batch-signatures", "Choose the scanned signatures (optional)", Images, true, Run.Signatures.Count > 0, Run.TakeSignatures)
+</div>
+<h3>Printing</h3>
+<div class="field"><label for="batch-layout">Print layout</label>
+    <select id="batch-layout" @bind:get="Run.Layout" @bind:set="v => Run.Layout = v ?? string.Empty">
+        <option value="@Batch.LayoutDuplex">Sheets, fronts then backs (print both sides)</option>
+        <option value="@Batch.LayoutPairs">Sheets, front and back side by side (cut and stick)</option>
+        <option value="@Batch.LayoutCards">One card per page (card printer)</option>
+    </select>
+    <p class="note">@Screen.BatchLayoutLine(Run.Layout, Run.Paper)</p>
+</div>
+@if (Run.Layout != Batch.LayoutCards)
+{
+    <div class="field"><label for="batch-paper">Paper</label>
+        <select id="batch-paper" @bind:get="Run.Paper" @bind:set="v => Run.Paper = v ?? string.Empty">@foreach (var p in CardConfig.Papers) { <option value="@p.Key">@p.Label</option> }</select>
+    </div>
+}
+<button type="button" class="strong whole" disabled="@(!Run.Ready)" @onclick="Run.Run">Make the batch</button>
+<p class="note" role="status">@Run.Status</p>
+@if (Run.Results.Count > 0)
+{
+    var sum = Screen.BatchSummary(Run.Results);
+    <ul class="counts">
+        <li class="success">@sum.Made made</li>
+        @if (sum.ToCheck > 0) { <li class="warning">@sum.ToCheck to check</li> }
+        @if (sum.Skipped > 0) { <li class="error">@sum.Skipped skipped</li> }
+    </ul>
+    <details>
+        <summary>Each row (@Run.Results.Count)</summary>
+        <ul class="wash rows">
+            @foreach (var r in sum.Rows)
+            {
+                var (tone, head, text) = Screen.BatchRow(r);
+                <li><strong>@head</strong><span class="@(tone == Tone.Error ? "error" : tone == Tone.Warning ? "warning" : "note")">@text</span></li>
+            }
+        </ul>
+    </details>
+}
+@code {
+    private const string Images = "image/png,image/jpeg,image/webp";
+    [Parameter, EditorRequired] public BatchRun Run { get; set; } = null!;
+    private (string List, string Photos, string Signatures) _chosen;
+
+    protected override bool ShouldRender() { Count(); return true; }
+    protected override void OnParametersSet() => Count();
+    private void Count() => _chosen = Screen.BatchChosen(Run.List?.Path, Run.Photos.Count, Run.Signatures.Count);
+
+    private RenderFragment Row(string number, string name, string chosen, string id, string says, string accept, bool many, bool done, Action take) =>
+        @<div class="batch-row">
+            <span class="mark @(done ? "done" : "")" aria-hidden="true">@(done ? "✓" : number)</span>
+            <div><strong>@name</strong><p class="note">@chosen</p></div>
+            <input type="file" id="@id" class="file" aria-label="@says" accept="@accept" multiple="@many" tabindex="-1" @onchange="take" />
+            <button type="button" class="ghost" aria-label="@says" disabled="@Run.Running" @onclick="() => Browser.Press(id)">@(done ? "Change" : "Choose")</button>
+        </div>;
+
+    private void Example()
+    {
+        const string name = "apg-id-batch-template.csv";
+        Browser.Download(name, "text/csv", System.Text.Encoding.UTF8.GetBytes(Batch.CsvTemplate));
+        Run.Status = $"Saved {name}. Fill it in with Excel and save it as CSV.";
+    }
+}

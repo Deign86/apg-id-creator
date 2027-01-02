@@ -1,0 +1,42 @@
+<Project Sdk="Microsoft.NET.Sdk.BlazorWebAssembly">
+
+  <!--
+    The ID maker in a browser: the same IdMaker.Core, compiled to WebAssembly,
+    with a page in place of the window. .NET 10, as the Mac app: .NET 8's
+    support ended in November 2026.
+  -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <LangVersion>latest</LangVersion>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <RootNamespace>IdMaker.Web</RootNamespace>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>   <!-- what [JSImport] generates needs it -->
+    <!-- Microsoft's runtime as it comes, so a build needs the .NET SDK and no more. Compiled ahead of time the page is
+         17 MB instead of 3, for a photo that is ready in 2 seconds instead of 3. -->
+    <WasmBuildNative>false</WasmBuildNative>
+    <!-- No inline script in the page, so its content policy can refuse every one. -->
+    <WasmFingerprintAssets>false</WasmFingerprintAssets>
+    <BlazorEnableCompression>false</BlazorEnableCompression>   <!-- the host compresses what it serves -->
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+    <WebRuntime>$(MSBuildProjectDirectory)/../node_modules/onnxruntime-web/dist</WebRuntime>
+    <Model>$(MSBuildProjectDirectory)/../../windows/IdMaker.Vision/Models/modnet.onnx</Model>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Microsoft's own, and what makes this a page at all -->
+    <PackageReference Include="Microsoft.AspNetCore.Components.WebAssembly" Version="10.0.16" />
+    <ProjectReference Include="../../windows/IdMaker.Core/IdMaker.Core.csproj" />
+  </ItemGroup>
+
+  <!-- The card's artwork and fonts, the model and the runtime that runs it: one copy of each in the repository, or none. -->
+  <ItemGroup>
+    <Content Include="../../assets/front-template.png;../../assets/back.png" Link="wwwroot/art/%(Filename)%(Extension)" />
+    <Content Include="../../windows/IdMaker.App/AppIcon.png" Link="wwwroot/art/icon.png" />
+    <Content Include="../../windows/IdMaker.App/Fonts/*.ttf;../../windows/IdMaker.App/UiFonts/*.ttf" Link="wwwroot/fonts/%(Filename)%(Extension)" />
+    <Content Include="$(Model)" Link="wwwroot/vision/modnet.onnx" />
+    <Content Include="$(WebRuntime)/ort.wasm.min.mjs;$(WebRuntime)/ort-wasm-simd-threaded.mjs;$(WebRuntime)/ort-wasm-simd-threaded.wasm" Link="wwwroot/vision/%(Filename)%(Extension)" />
+  </ItemGroup>
+
+</Project>

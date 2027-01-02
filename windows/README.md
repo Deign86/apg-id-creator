@@ -2,7 +2,8 @@
 
 Alpha Premier ID Maker as a native Windows program: C# on .NET 8, drawn
 with WPF. No browser inside it and no web page: the card, the form, the
-PDF and the signing screen are all Windows' own.
+PDF and the signing screen are all Windows' own. The web version is
+another app on the same `IdMaker.Core`: see [web/README.md](../web/README.md).
 
 It replaced a web app (plain HTML and TypeScript, in a Tauri window),
 which was removed on 17 Nov 2026 and is in git history before that. Two
@@ -41,6 +42,8 @@ windows/
     Correction.cs        the boxes an issued ID is corrected in, and what
                          they say
     Batch.cs             many cards from a CSV
+    Matting.cs           what the background model is given, and how its
+                         answer is read, for all three apps
     Store.cs             small named values kept between runs; job titles
   IdMaker.Vision/      background removal (the only outside dependency)
     BackgroundRemover.cs runs the portrait-matting model

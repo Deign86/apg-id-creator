@@ -1,0 +1,23 @@
+@using Microsoft.AspNetCore.Components
+@* A labelled box with its error under it, tied to it for a screen reader. *@
+<div class="field @Class">
+    <label for="@Id">@Label</label>
+    <input id="@Id" type="@Type" maxlength="@Max" inputmode="@Mode" autocomplete="@Auto" spellcheck="false" disabled="@Disabled"
+           aria-invalid="@(Error.Length > 0 ? "true" : null)" aria-describedby="@(Error.Length > 0 ? Id + "-error" : null)"
+           @bind:get="Value" @bind:set="v => Changed.InvokeAsync(v ?? string.Empty)" @bind:event="oninput" @onblur="() => Left.InvokeAsync()" />
+    @if (Error.Length > 0) { <p class="error" id="@(Id + "-error")">@Error</p> }
+</div>
+@code {
+    [Parameter, EditorRequired] public string Id { get; set; } = "";
+    [Parameter, EditorRequired] public string Label { get; set; } = "";
+    [Parameter] public string Value { get; set; } = "";
+    [Parameter] public string Error { get; set; } = "";
+    [Parameter] public int Max { get; set; } = 40;
+    [Parameter] public string Type { get; set; } = "text";
+    [Parameter] public string Mode { get; set; } = "text";
+    [Parameter] public string Auto { get; set; } = "off";
+    [Parameter] public string Class { get; set; } = "";
+    [Parameter] public bool Disabled { get; set; }
+    [Parameter] public EventCallback<string> Changed { get; set; }
+    [Parameter] public EventCallback Left { get; set; }
+}

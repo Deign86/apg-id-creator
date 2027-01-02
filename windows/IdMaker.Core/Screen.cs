@@ -16,8 +16,8 @@ using System.Globalization;
 
 namespace IdMaker.Core;
 
-/// <summary>Which of the two windows is asking.</summary>
-public enum HostPlatform { Windows, Mac }
+/// <summary>Which window is asking: one of the two programs, or the page in a browser.</summary>
+public enum HostPlatform { Windows, Mac, Web }
 
 /// <summary>What kind of line a message is. Each window has its own colour for each.</summary>
 public enum Tone { Note, Warning, Error }
@@ -163,7 +163,7 @@ public sealed partial record Screen(
     ReprintView Reprint)
 {
     /// <summary>How many issued IDs the drawer lists. The two windows differ: see the decision log.</summary>
-    public static int IssuedListed(HostPlatform platform) => platform == HostPlatform.Windows ? 25 : 12;
+    public static int IssuedListed(HostPlatform platform) => platform == HostPlatform.Mac ? 12 : 25;
 
     /// <summary>How many of the issued IDs show before the list is opened: the latest few, the ones looked for most.</summary>
     public const int IssuedFolded = 3;
@@ -322,7 +322,9 @@ public sealed partial record Screen(
                 : "Signing opens on the whole screen, so the pen has room. It prints in white on the card.",
             // a scan that could not be read is said before a signature that is merely missing
             Message: input.SignatureError.Length > 0 ? input.SignatureError : error,
-            TabletNote: input.TabletDriver ? "A pen tablet draws thicker where you press harder."
+            // a browser cannot say whether a driver is installed: the pen itself says it has pressure when it is used
+            TabletNote: input.Platform == HostPlatform.Web ? "Sign with a finger, a pen or the mouse. A pen that senses pressure draws thicker where you press harder."
+                : input.TabletDriver ? "A pen tablet draws thicker where you press harder."
                 : input.Platform == HostPlatform.Windows
                     ? "No pen tablet driver is installed on this computer, so sign with the mouse or use a scan. The installer can add the XP-Pen driver."
                     : "No pen tablet driver was found on this Mac, so sign with the mouse or trackpad, or use a scan. The app can install the XP-Pen driver.",
@@ -445,7 +447,7 @@ public sealed partial record Screen(
     public static string ToolTitle(string tool, HostPlatform platform) => tool switch
     {
         ToolKey.Register => "Issued IDs",
-        ToolKey.Batch => platform == HostPlatform.Windows ? "Batch from CSV" : "Batch from a list",
+        ToolKey.Batch => platform == HostPlatform.Mac ? "Batch from a list" : "Batch from CSV",
         ToolKey.Printer => "Printer setting",
         ToolKey.Design => "Card design",
         _ => "",
