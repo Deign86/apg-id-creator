@@ -601,6 +601,41 @@ public class RegisterTests
     private const string ListUrl = "https://firestore.googleapis.com/v1/projects/demo-idmaker/databases/(default)/documents/keystone/apg/idreg";
 
     [Fact]
+    public async Task Only_a_member_of_Keystone_is_let_in_and_a_register_out_of_reach_is_not_a_no()
+    {
+        var firebase = new FakeFirebase();
+        var nobody = new Register(new MemoryStore(), firebase.Http, new FakeKeeper()) { Project = FakeFirebase.Project };
+        Assert.False((await nobody.Membership()).Member);
+
+        var r = await Make.SignedIn(firebase, new MemoryStore(), new FakeKeeper());
+        Assert.True((await r.Membership(renew: true)).Member);
+
+        firebase.Offline = true;
+        var away = await r.Membership(renew: true);
+        Assert.Null(away.Member);
+        Assert.NotEqual("", away.Error);
+        firebase.Offline = false;
+
+        // an attendance kiosk reads the register, which signing in asks, and is still no member
+        firebase.Accounts["kiosk@apg.test"] = new FakeFirebase.Account("pw", "uid-kiosk", Member: false, Kiosk: true);
+        var kiosk = new Register(new MemoryStore(), firebase.Http, new FakeKeeper()) { Project = FakeFirebase.Project };
+        Assert.True((await kiosk.SignIn("kiosk@apg.test", "pw")).Ok);
+        Assert.False((await kiosk.Membership()).Member);
+
+        var hr = firebase.Accounts[FakeFirebase.Email];
+        firebase.Accounts[FakeFirebase.Email] = hr with { Member = false };
+        var removed = await r.Membership();
+        Assert.False(removed.Member);
+        Assert.Contains("Ask the CEO", removed.Error);
+
+        // turned off: the pass it still holds would do for an hour, so the sign-in is renewed to ask
+        firebase.Accounts[FakeFirebase.Email] = hr with { Disabled = true };
+        Assert.True((await r.Membership()).Member);
+        Assert.False((await r.Membership(renew: true)).Member);
+        Assert.False(r.SignedIn);
+    }
+
+    [Fact]
     public async Task Signing_in_is_asked_once_and_remembered_wrapped_never_in_plain_text()
     {
         var store = new MemoryStore();

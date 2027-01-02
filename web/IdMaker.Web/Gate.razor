@@ -1,0 +1,129 @@
+@* The door: nothing of the ID Maker is shown until a Keystone account has signed in, and it closes again when that
+   account is signed out, turned off or removed. The register itself is guarded by Keystone's rules, not by this. *@
+@inject BrowserKeeper Keeper
+@if (_open)
+{
+    <Window Register="_register" Store="_store" Left="SignedOut" />
+    return;
+}
+<div class="gate">
+    <main>
+        <div class="brand"><img src="art/icon.png" alt="" width="32" height="32" /><div><small>Alpha Premier</small><h1>ID Maker</h1></div></div>
+        @if (_register.SignedIn)
+        {
+            @* signed in on an earlier visit, and not yet known to be allowed in still *@
+            @if (_busy) { <p role="status">Checking your account…</p> }
+            else
+            {
+                <p class="error" role="alert">@_error</p>
+                <div class="row"><button type="button" class="strong" @onclick="Look">Try again</button><button type="button" class="ghost" @onclick="Forget">Use another account</button></div>
+            }
+        }
+        else
+        {
+            <h2>Sign in</h2>
+            <p class="note">Use your Keystone email and password.</p>
+            <form @onsubmit="SignIn" @onsubmit:preventDefault="true" novalidate>
+                <div class="field"><label for="email">Email</label><input id="email" type="email" autocomplete="username" @bind="_email" @bind:event="oninput" /></div>
+                <div class="field"><label for="password">Password</label><input id="password" type="password" autocomplete="current-password" @bind="_password" @bind:event="oninput" /></div>
+                <p class="error" role="alert">@_error</p>
+                <button type="submit" class="primary" disabled="@_busy">@(_busy ? "Signing in…" : "Sign in")</button>
+            </form>
+        }
+    </main>
+</div>
+@code {
+    /// <summary>How often an open page asks whether the account may still be here. It also asks when it is looked at again.</summary>
+    private static readonly TimeSpan Every = TimeSpan.FromMinutes(10);
+    private const string NoLonger = "Your sign-in is no longer accepted: the password was changed or the account was turned off. Sign in again.";
+
+    private readonly LocalStore _store = new();
+    private Register _register = null!;                 // made in OnInitialized, before anything is drawn
+    private bool _open, _busy, _looking;
+    private string _error = "", _email = "", _password = "";
+    private string? _focus = "email";
+
+    protected override void OnInitialized() => _register = new Register(_store, keeper: Keeper);
+
+    protected override async Task OnInitializedAsync()
+    {
+        Browser.WhenSeen(() => _ = InvokeAsync(LookAgain));
+        _ = Watch();
+        if (_register.SignedIn) await Look();
+    }
+
+    protected override void OnAfterRender(bool firstRender)
+    {
+        if (_open || _focus is not { } id) return;
+        _focus = null;
+        Browser.Focus(id);
+    }
+
+    private async Task Watch()
+    {
+        using var timer = new PeriodicTimer(Every);
+        while (await timer.WaitForNextTickAsync()) await InvokeAsync(LookAgain);
+    }
+
+    private async Task SignIn()
+    {
+        if (_busy) return;
+        _busy = true;
+        _error = "";
+        // the password is not kept anywhere, this box included: it has been handed over
+        var (email, password) = (_email, _password);
+        _password = "";
+        try
+        {
+            var result = await _register.SignIn(email, password);
+            if (result.Ok) Decide(await _register.Membership(), keep: false);
+            else { _error = result.Error; _focus = email.Trim().Length == 0 ? "email" : "password"; }
+        }
+        finally { _busy = false; }
+    }
+
+    /// <summary>Opening the page: nothing shows until the account is known to be allowed.</summary>
+    private async Task Look()
+    {
+        _busy = true;
+        _error = "";
+        StateHasChanged();
+        try { Decide(await _register.Membership(renew: true), keep: true); }
+        finally { _busy = false; }
+    }
+
+    /// <summary>The page is open. Only a plain no closes it: a lost connection must not cost anybody a card half made.</summary>
+    private async Task LookAgain()
+    {
+        if (!_open || _looking) return;
+        _looking = true;
+        try
+        {
+            var answer = await _register.Membership(renew: true);
+            if (_open && answer.Member == false) { Decide(answer, keep: false); StateHasChanged(); }
+        }
+        finally { _looking = false; }
+    }
+
+    /// <param name="keep">When nothing could be asked, keep the sign-in to ask again with.</param>
+    private void Decide(MemberAnswer answer, bool keep)
+    {
+        _open = answer.Member == true;
+        if (_open) { _error = _email = ""; return; }
+        _error = _register.SignedIn || _register.SignInProblem.Length == 0 ? answer.Error : NoLonger;
+        if (answer.Member is null && keep) return;
+        _register.SignOut();
+        _focus = "email";
+    }
+
+    private void Forget() { _register.SignOut(); _error = ""; _focus = "email"; }
+
+    /// <summary>The page says nobody is signed in any more.</summary>
+    private void SignedOut()
+    {
+        if (!_open) return;
+        _open = false;
+        _error = _register.SignInProblem.Length > 0 ? NoLonger : "";
+        _focus = "email";
+    }
+}

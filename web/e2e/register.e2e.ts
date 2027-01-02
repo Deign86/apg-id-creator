@@ -1,40 +1,16 @@
 import { beforeEach, test } from '@e2e-dev/web';
 import { expect } from 'e2e';
-import { HR, JUAN, issuedElsewhere, makeCard, offline, open, register, signIn, startAgain } from './support/id-maker.ts';
+import { JUAN, issuedElsewhere, makeCard, offline, open, register, startAgain } from './support/id-maker.ts';
 import type { Fixtures } from './support/id-maker.ts';
 
-// Issued IDs: signing in to the shared register, and what is done with an ID that was issued.
+// Issued IDs: the shared register, and what is done with an ID that was issued.
 
 const MARIA = { id: 'APG-2026-101', year: 2026, seq: 101, name: 'Maria L. Santos', title: 'HR Associate', issuedAt: '2026-11-02T02:00:00Z' };
 
 beforeEach(startAgain);
 
-test('a wrong password is refused, and a right one is asked for once', async ({ app, screen, browser }) => {
-  await open({ app, screen });
-  await screen.getByRole('button', /^Issued IDs/).tap();
-  await screen.getByLabel('Email').fill(HR.email);
-  await screen.getByLabel('Password').fill('not it');
-  await screen.getByRole('button', 'Sign in', { exact: true }).tap();
-  await expect(screen.getByRole('status').filter({ hasText: /password/i })).toBeVisible();
-  // A password box is not for a test to read, but that it was emptied is.
-  expect(await browser.evaluate("document.getElementById('password').value")).toBe('');
-
-  await screen.getByLabel('Password').fill(HR.password);
-  await screen.getByRole('button', 'Sign in', { exact: true }).tap();
-  await expect(screen.getByText(`Signed in as ${HR.email}.`, { exact: true })).toBeVisible();
-
-  await browser.reload();
-  await screen.getByRole('button', /^Issued IDs/).tap();
-  await expect(screen.getByText(`Signed in as ${HR.email}.`, { exact: true })).toBeVisible();
-  // What is kept on this device says neither the password nor the pass that stands for it.
-  const kept = String(await browser.evaluate('JSON.stringify({ ...localStorage })'));
-  expect(kept).not.toContain(HR.password);
-  expect(kept).not.toMatch(/refresh-?token/i);
-});
-
 test('a card saved with no network is kept, and written to the register the next time', async ({ app, screen, browser }) => {
   await open({ app, screen });
-  await signIn(screen);
   await offline(app, true);
   await makeCard({ screen, browser }, JUAN);
   await browser.waitForDownload(() => screen.getByRole('button', 'Save the PDF').tap(), { timeout: 30_000 });
@@ -42,7 +18,7 @@ test('a card saved with no network is kept, and written to the register the next
   expect(await register(app)).toEqual([]);
 
   await offline(app, false);
-  await open({ app, screen });
+  await app.open('/');
   await expect.poll(async () => (await register(app)).map((e) => e.id), { timeout: 15_000 }).toEqual(['APG-2026-124']);
 });
 
@@ -50,7 +26,6 @@ test('a card saved with no network is kept, and written to the register the next
 async function juanIsIssued(fixtures: Fixtures): Promise<void> {
   const { screen, browser } = fixtures;
   await open(fixtures);
-  await signIn(screen);
   await makeCard(fixtures, JUAN);
   await browser.waitForDownload(() => screen.getByRole('button', 'Save the PDF').tap(), { timeout: 30_000 });
   await screen.getByRole('button', /^Issued IDs/).tap();
@@ -62,7 +37,6 @@ test('an ID issued on another computer is found by part of its name', async ({ a
   await issuedElsewhere(app, MARIA);
   await issuedElsewhere(app, { ...MARIA, id: 'APG-2026-102', seq: 102, name: 'Ana R. Cruz' });
   await open({ app, screen });
-  await signIn(screen);
   await screen.getByRole('button', /^Issued IDs/).tap();
   await expect(screen.getByRole('button', /Maria L\. Santos/)).toBeVisible();
   await screen.getByLabel('Find an ID by name or number').fill('ana');
@@ -105,7 +79,9 @@ test('the list is saved as CSV, and brought in on another device', async ({ app,
   const list = await browser.waitForDownload(() => screen.getByRole('button', 'Save the list as CSV').tap());
   expect(list.suggestedFilename).toMatch(/\.csv$/);
 
+  // Another device, and a register that has lost the card: only the saved list has it.
   await browser.evaluate('localStorage.clear()');
+  await fetch(`${app.baseUrl}/reset`, { method: 'POST' });
   await open({ app, screen });
   await screen.getByRole('button', /^Issued IDs/).tap();
   await expect(screen.getByText(/^No cards issued yet/)).toBeVisible();

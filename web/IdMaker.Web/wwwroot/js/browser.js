@@ -462,6 +462,9 @@ export function setTheme(choice) {
   if (choice === 'system') delete document.documentElement.dataset.theme; else document.documentElement.dataset.theme = choice;
 }
 // A card half made is only in this page: leaving asks first.
+// This page is looked at again, after another tab or a closed lid.
+export function whenSeen(seen) { document.addEventListener('visibilitychange', () => { if (!document.hidden) seen(); }); }
+
 let guarded = false;
 export function guard(on) { guarded = on; }
 addEventListener('beforeunload', (e) => { if (guarded) e.preventDefault(); });

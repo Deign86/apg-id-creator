@@ -1,5 +1,5 @@
 @using Microsoft.AspNetCore.Components
-@* Issued IDs: the list, the card of the one pressed, correcting or removing it, and the shared register's sign-in. *@
+@* Issued IDs: the list, the card of the one pressed, correcting or removing it, and the shared register. Signing in is Gate.razor's. *@
 @{ var s = Owner.Session; var v = View; var (shown, toggle) = Screen.IssuedFold(v.Rows.Count, _open); }
 @if (v.RefusedShown)
 {
@@ -87,24 +87,16 @@
 <hr />
 <h3>Shared register</h3>
 <p class="note">@v.Account</p>
-@if (v.SignInShown)
-{
-    <form @onsubmit="SignIn" @onsubmit:preventDefault="true">
-        <div class="field"><label for="email">Email</label><input id="email" type="email" autocomplete="username" @bind="_email" @bind:event="oninput" /></div>
-        <div class="field"><label for="password">Password</label><input id="password" type="password" autocomplete="current-password" @bind="_password" @bind:event="oninput" /></div>
-        <button type="submit" class="strong" disabled="@_busy">Sign in</button>
-    </form>
-}
 @if (v.SignedInShown)
 {
-    <div class="row"><button type="button" class="ghost" disabled="@_busy" @onclick="Check">Check the register</button><button type="button" class="ghost" @onclick="SignOut">Sign out</button></div>
+    <div class="row"><button type="button" class="ghost" disabled="@_busy" @onclick="Check">Check the register</button><button type="button" class="ghost" @onclick="Owner.SignOut">Sign out</button></div>
 }
 <p class="note" role="status">@_said</p>
 @code {
     [Parameter, EditorRequired] public Window Owner { get; set; } = null!;
     [Parameter, EditorRequired] public RegisterView View { get; set; } = null!;
     private bool _open, _busy, _reveal;
-    private string _said = "", _email = "", _password = "";
+    private string _said = "";
 
     private RenderFragment Box(CorrectionView c, string id, string label, Field field, string value, string error, int max) =>
         @<TextField Id="@id" Label="@label" Value="@value" Error="@error" Max="@max" Disabled="@(!c.Enabled)"
@@ -177,25 +169,6 @@
         finally { Browser.ForgetFile(file.Id); }
         Owner.Refresh();
     }
-
-    private async Task SignIn()
-    {
-        if (_busy) return;
-        _busy = true;
-        _said = "Signing in…";
-        // the password is not kept anywhere, this box included: it has been handed over
-        var (email, password) = (_email, _password);
-        _password = "";
-        try
-        {
-            var result = await Owner.Session.SignIn(email, password);
-            _said = result.Message;
-            if (!result.Ok) Owner.FocusNext("password"); else Owner.Refresh();
-        }
-        finally { _busy = false; }
-    }
-
-    private void SignOut() { _said = Owner.Session.SignOut(); Owner.Refresh(); }
 
     private async Task Check()
     {

@@ -10,11 +10,12 @@ The people who use the app want the **[README at the top](../README.md)**.
 
 ## What is different from the desktop apps
 
+- **Nothing opens before a Keystone account signs in** ("The sign-in", below).
 - **The PDF goes to the browser's downloads.** It is made in the page's
   memory. There is no "choose where to keep it", and no opening its folder.
 - **The list on this computer is this browser's.** Clearing the browser's
   site data clears it, and the sign-in with it. The shared register has
-  every card, so sign in.
+  every card.
 - **A batch is 50 people at most**, not 200: a page has less memory.
 - **Pen pressure comes from the browser.** The page cannot tell whether a
   tablet's driver is installed, or install one.
@@ -30,6 +31,7 @@ anywhere, here either: `e2e/card.e2e.ts` checks that nothing is sent.
 ```
 web/
   IdMaker.Web/
+    Gate.razor               signing in, before anything else is shown
     Window.razor, .razor.cs  the page: what MainWindow is on the desktop
     Parts/                   Issued IDs, the batch, signing, the map's boxes
     Platform/                what the browser does for Core: storage, pictures,
@@ -71,9 +73,20 @@ person: `e2e/support/made-up-person.png` is a drawing.
 
 ## The sign-in
 
-The same account, register and rules as the desktop apps. The browser
-keeps the sign-in encrypted with a key it will use but never give out
-(`Platform/Keeping.cs`), where Windows uses DPAPI and the Mac its
+The same account, register and rules as the desktop apps, but asked for
+first: `Gate.razor` shows nothing else until a member of Keystone has signed
+in. It asks again when the page is opened, when it is looked at again and
+every ten minutes, and closes the page on an account that was removed or
+turned off. With no network, an open page stays open, so a card half made is
+not lost.
+
+The door keeps people out of the page, not out of its files: the program and
+the blank card's artwork are published, and anyone can download them, as with
+any website. They hold no issued ID and no photo. Issued IDs are in the
+register, which Keystone's `firestore.rules` guard whatever page asks.
+
+The browser keeps the sign-in encrypted with a key it will use but never
+give out (`Platform/Keeping.cs`), where Windows uses DPAPI and the Mac its
 Keychain. The project's name and web API key are in the published page, as
 they are in Keystone's: they say which project to ask, and open nothing.
 

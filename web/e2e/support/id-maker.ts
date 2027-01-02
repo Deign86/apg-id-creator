@@ -4,6 +4,9 @@ import type { Browser } from '@e2e-dev/web';
 /** The one account of the pretend Firebase (windows/IdMaker.Tests/FakeFirebase.cs). */
 export const HR = { email: 'hr@apg.test', password: 'correct horse' } as const;
 
+/** An attendance kiosk's account: it reads the register, and is no member of Keystone (e2e/server/Program.cs). */
+export const KIOSK = { email: 'kiosk@apg.test', password: 'kiosk pass' } as const;
+
 /** A drawing of nobody, on a plain wall: no real photograph is ever a test's. */
 export const MADE_UP_PERSON = 'e2e/support/made-up-person.png';
 
@@ -59,19 +62,34 @@ export async function issuedElsewhere(app: App, issued: Issued): Promise<void> {
   if (!reply.ok) throw new Error(`The register did not take it: ${reply.status} ${await reply.text()}`);
 }
 
-export async function open({ app, screen }: Pick<Fixtures, 'app' | 'screen'>): Promise<void> {
-  await app.open('/');
-  await screen.getByLabel('Last name').waitFor({ timeout: 30_000 });
+/** HR's account stays as it is, is no longer a member of Keystone, or is turned off. */
+export async function account(app: App, now: { readonly member: boolean; readonly disabled: boolean }): Promise<void> {
+  await fetch(`${app.baseUrl}/account?member=${now.member}&disabled=${now.disabled}`, { method: 'POST' });
 }
 
-/** Signs in to the shared register under Issued IDs, and closes the tool. */
-export async function signIn(screen: Screen): Promise<void> {
-  await screen.getByRole('button', /^Issued IDs/).tap();
-  await screen.getByLabel('Email').fill(HR.email);
-  await screen.getByLabel('Password').fill(HR.password);
+/** Opens the page where nobody is signed in: at its sign-in. */
+export async function openSignedOut({ app, screen }: Pick<Fixtures, 'app' | 'screen'>): Promise<void> {
+  await app.open('/');
+  await screen.getByRole('heading', 'Sign in').waitFor({ timeout: 30_000 });
+}
+
+/** Fills in the sign-in and sends it. */
+export async function signIn(screen: Screen, who: { readonly email: string; readonly password: string } = HR): Promise<void> {
+  await screen.getByLabel('Email').fill(who.email);
+  await screen.getByLabel('Password').fill(who.password);
   await screen.getByRole('button', 'Sign in', { exact: true }).tap();
-  await screen.getByRole('button', 'Sign out').waitFor();
-  await closeTool(screen);
+}
+
+/** Opens the page for the first time on a device, and signs in as HR. */
+export async function open(fixtures: Pick<Fixtures, 'app' | 'screen'>): Promise<void> {
+  await openSignedOut(fixtures);
+  await signIn(fixtures.screen);
+  await ready(fixtures.screen);
+}
+
+/** The ID maker is open, at its first step. */
+export async function ready(screen: Screen): Promise<void> {
+  await screen.getByLabel('Last name').waitFor({ timeout: 30_000 });
 }
 
 export async function closeTool(screen: Screen): Promise<void> {
