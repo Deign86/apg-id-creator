@@ -60,7 +60,8 @@ internal sealed class FakeFirebase
     /// <summary>A project that does not exist ("demo-" projects are never served by Firebase), so a test that slipped past FakeHttp could not reach anybody's data.</summary>
     public static readonly RegisterProject Project = new("demo-idmaker", "test-api-key");
 
-    public sealed record Account(string Password, string Uid, bool Member = true, bool Disabled = false);
+    /// <param name="Kiosk">An attendance kiosk's account: no member, but it reads the register.</param>
+    public sealed record Account(string Password, string Uid, bool Member = true, bool Disabled = false, bool Kiosk = false);
 
     public Dictionary<string, Account> Accounts { get; } = new() { [Email] = new Account(Password, Uid) };
     /// <summary>The list, by path under idreg: "APG-2026-124", or "APG-2026-124/replacements/20261117T013000000Z".</summary>
@@ -235,6 +236,7 @@ internal sealed class FakeFirebase
             var form = body.Split('&').Select(p => p.Split('=', 2)).ToDictionary(p => p[0], p => Uri.UnescapeDataString(p[1]));
             if (form.GetValueOrDefault("grant_type") != "refresh_token" || !_renewals.TryGetValue(form.GetValueOrDefault("refresh_token") ?? "", out var uid))
                 return Error(HttpStatusCode.BadRequest, "TOKEN_EXPIRED");
+            if (Accounts.Values.Any(a => a.Uid == uid && a.Disabled)) return Error(HttpStatusCode.BadRequest, "USER_DISABLED");
             var pass = $"pass-{++_n}";
             _passes[pass] = uid;
             return FakeHttp.Json(new JsonObject { ["id_token"] = pass, ["refresh_token"] = form["refresh_token"], ["expires_in"] = "3600", ["user_id"] = uid }.ToJsonString());
@@ -242,13 +244,22 @@ internal sealed class FakeFirebase
 
         if (uri.Host != "firestore.googleapis.com") return new HttpResponseMessage(HttpStatusCode.NotFound);
         if (Failing is { } failing) return new HttpResponseMessage(failing);
-        var root = $"/v1/projects/{Project.ProjectId}/databases/(default)/documents/keystone/{Project.Company}/idreg";
+        var company = $"/v1/projects/{Project.ProjectId}/databases/(default)/documents/keystone/{Project.Company}";
+        var (root, members) = ($"{company}/idreg", $"{company}/members/");
         var path = Uri.UnescapeDataString(uri.AbsolutePath);
         var commit = path == $"/v1/projects/{Project.ProjectId}/databases/(default)/documents:commit";
-        if (!commit && !path.StartsWith(root, StringComparison.Ordinal)) return Error(HttpStatusCode.Forbidden, "Missing or insufficient permissions.", "PERMISSION_DENIED");
+        if (!commit && !path.StartsWith(root, StringComparison.Ordinal) && !path.StartsWith(members, StringComparison.Ordinal)) return Error(HttpStatusCode.Forbidden, "Missing or insufficient permissions.", "PERMISSION_DENIED");
         var bearer = request.Headers.Authorization is { Scheme: "Bearer", Parameter: { } p } ? p : "";
         if (!_passes.TryGetValue(bearer, out var who)) return Error(HttpStatusCode.Unauthorized, "Request had invalid authentication credentials.", "UNAUTHENTICATED");
-        if (!Accounts.Values.Any(a => a.Uid == who && a.Member)) return Error(HttpStatusCode.Forbidden, "Missing or insufficient permissions.", "PERMISSION_DENIED");
+        var reads = request.Method == HttpMethod.Get && path.StartsWith(root, StringComparison.Ordinal);
+        if (!Accounts.Values.Any(a => a.Uid == who && (a.Member || (a.Kiosk && reads)))) return Denied();
+        if (path.StartsWith(members, StringComparison.Ordinal))
+        {
+            if (request.Method != HttpMethod.Get) return Denied();
+            return Accounts.Values.Any(a => a.Member && a.Uid == path[members.Length..])
+                ? FakeHttp.Json(new JsonObject { ["name"] = path["/v1/".Length..], ["fields"] = new JsonObject { ["role"] = S("staff") } }.ToJsonString())
+                : Error(HttpStatusCode.NotFound, "Document not found.", "NOT_FOUND");
+        }
         if (request.Method != HttpMethod.Get && WriteGate is { } writes) await writes;
         if (commit)
         {

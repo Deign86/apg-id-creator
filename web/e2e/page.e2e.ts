@@ -1,6 +1,6 @@
 import { beforeEach, test } from '@e2e-dev/web';
 import { expect } from 'e2e';
-import { JUAN, MADE_UP_PERSON, choosePhoto, closeTool, fillDetails, next, open, sign, startAgain } from './support/id-maker.ts';
+import { JUAN, MADE_UP_PERSON, choosePhoto, closeTool, fillDetails, next, open, openSignedOut, ready, sign, signIn, startAgain } from './support/id-maker.ts';
 import type { Fixtures } from './support/id-maker.ts';
 
 // The page itself: on a phone, its settings, the card's design, and a newer version of it.
@@ -21,7 +21,10 @@ async function troubles(browser: Fixtures['browser']): Promise<unknown> {
 
 test('an ID is made on a small phone: nothing scrolls sideways and every control takes a finger', async ({ app, screen, browser }) => {
   await browser.setViewport({ width: 320, height: 640 });
-  await open({ app, screen });
+  await openSignedOut({ app, screen });
+  expect(await troubles(browser)).toEqual([]);
+  await signIn(screen);
+  await ready(screen);
   expect(await troubles(browser)).toEqual([]);
   for (const tool of [/^Issued IDs/, 'Batch from CSV', 'Printer setting', 'Card design']) {
     await screen.getByRole('button', tool).tap();

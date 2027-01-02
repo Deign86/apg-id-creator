@@ -121,7 +121,9 @@ The same app also works in a browser, on a computer, a tablet or a phone,
 once IT gives you its address. There is nothing to install, and it updates
 itself: when a newer version is ready, the page says so.
 
-- **Sign in under Issued IDs**, once in each browser.
+- **Sign in first**, with your Keystone email and password, once in each
+  browser. Nothing opens without it. On a shared computer, sign out after,
+  under **Issued IDs**.
 - **The PDF goes to your downloads.**
 - **Up to 50 people at a time** in a batch.
 - **Printing is best from a computer**, at 100%.

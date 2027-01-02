@@ -10,5 +10,5 @@ using Microsoft.Extensions.DependencyInjection;
 await Browser.Load();
 var builder = WebAssemblyHostBuilder.CreateDefault(args);
 builder.Services.AddSingleton(await BrowserKeeper.Open());
-builder.RootComponents.Add<Window>("#app");
+builder.RootComponents.Add<Gate>("#app");
 await builder.Build().RunAsync();

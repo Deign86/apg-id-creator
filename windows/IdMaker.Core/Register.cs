@@ -248,6 +248,9 @@ public interface ISecretKeeper
 
 public sealed record SignInResult(bool Ok, string Error);
 
+/// <summary>Whether the account signed in may still open Keystone's records: null when that could not be asked, and Error says why.</summary>
+public sealed record MemberAnswer(bool? Member, string Error);
+
 /// <summary>What became of one card sent to the shared register.</summary>
 public enum SharedOutcome
 {
@@ -548,6 +551,29 @@ public sealed partial class Register
             KeepSignIn(null);
             SignInProblem = "";
         }
+    }
+
+    /// <summary>
+    /// Is whoever is signed in a member of Keystone, now? The web version
+    /// opens for nobody else. Asked of the account's own member document: an
+    /// attendance kiosk's account reads the register too, and is no member.
+    /// </summary>
+    /// <param name="renew">Renew the sign-in first, which is refused once the account is turned off. A pass from before that lasts up to an hour.</param>
+    public async Task<MemberAnswer> Membership(bool renew = false)
+    {
+        if (Project is not { } project) return new MemberAnswer(false, "This copy of the app has no shared register.");
+        try
+        {
+            if (Who() is not { } who || (renew && await Token(renew: true).ConfigureAwait(false) is null)) return new MemberAnswer(false, SignInProblem);
+            var look = await Ask(HttpMethod.Get, $"{project.Documents}/members/{Uri.EscapeDataString(who.Uid)}").ConfigureAwait(false);
+            return look.Status switch
+            {
+                HttpStatusCode.OK => new MemberAnswer(true, ""),
+                HttpStatusCode.Forbidden or HttpStatusCode.NotFound => new MemberAnswer(false, NotAMember),
+                _ => new MemberAnswer(null, Refusal(look)),
+            };
+        }
+        catch (RegisterException e) { return new MemberAnswer(SignedIn ? null : false, e.Message); }
     }
 
     private static string SignInRefusal(Answer a)

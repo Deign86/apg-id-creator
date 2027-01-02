@@ -11,7 +11,7 @@ using Microsoft.AspNetCore.Components.Web;
 
 namespace IdMaker.Web;
 
-public partial class Window
+public partial class Window : IDisposable
 {
     private const string TitleCustomId = "role1-custom", Title2CustomId = "role2-custom";
     private const string AppearanceKey = "appearance", MatchDevice = "system";
@@ -19,9 +19,13 @@ public partial class Window
     private static double PreviewPpm => CardConfig.PrintPxPerMm;
     private const string PdfType = "application/pdf";
 
-    [Inject] private BrowserKeeper Keeper { get; set; } = null!;
+    /// <summary>The register of whoever signed in, and what this browser remembers: Gate.razor's.</summary>
+    [Parameter, EditorRequired] public Register Register { get; set; } = null!;
+    [Parameter, EditorRequired] public LocalStore Store { get; set; } = null!;
+    /// <summary>Nobody is signed in any more: this page is to close.</summary>
+    [Parameter, EditorRequired] public EventCallback Left { get; set; }
 
-    private readonly LocalStore _store = new();
+    private LocalStore _store = null!;
     private readonly Pictures _pictures = new();
     private readonly CanvasMeasurer _measurer = new();
     private Session _session = null!;                   // these five are made in OnInitialized, before anything is drawn
@@ -40,6 +44,7 @@ public partial class Window
     private bool _readingScan;
     private string _sigError = "";
     private bool _signing;
+    private bool _left;                                 // nobody is signed in any more, and Gate.razor has been told
     private bool _showPrompt;
     private string _copySays = "";
     private bool _saving, _saved;
@@ -59,7 +64,8 @@ public partial class Window
 
     protected override void OnInitialized()
     {
-        _session = new Session(new Register(_store, keeper: Keeper), new TitleList(_store), _store, post: action => InvokeAsync(action));
+        _store = Store;
+        _session = new Session(Register, new TitleList(_store), _store, post: action => InvokeAsync(action));
         _session.Changed += StateHasChanged;
         _templates = new TemplateStore(_store);
         _design = new DesignDesk(_session, _templates, "/art");
@@ -105,6 +111,12 @@ public partial class Window
 
     protected override void OnAfterRender(bool firstRender)
     {
+        // signed out here, or the register stopped taking the sign-in
+        if (!Register.SignedIn)
+        {
+            if (!_left) { _left = true; _ = InvokeAsync(Left.InvokeAsync); }
+            return;
+        }
         if (_asking is not null) Browser.Modal("ask");
         if (_loaded) DrawCanvases();
         Browser.Guard(!_saved && (_session.StartedCard || _session.Queue.Count > 0));
@@ -220,6 +232,21 @@ public partial class Window
             AfterMove(from);
         }
         StateHasChanged();
+    }
+
+    /// <summary>Sign out, and close the page with what is on it.</summary>
+    internal async Task SignOut()
+    {
+        var unsaved = !_saved && (_session.StartedCard || _session.Queue.Count > 0);
+        if (unsaved && !await Ask("Sign out? The IDs you have started and not saved are discarded.", "Sign out")) return;
+        _session.SignOut();
+        StateHasChanged();
+    }
+
+    public void Dispose()
+    {
+        _session.Changed -= StateHasChanged;
+        Browser.Guard(false);
     }
 
     /* ---- light or dark -------------------------------------------- */

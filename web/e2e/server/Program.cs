@@ -4,6 +4,7 @@
 //   /fake?url=   the desktop tests' pretend Firebase (FakeFirebase.cs). support/app.ts sends every request for
 //                googleapis.com here, so no test reaches the real register
 //   /reset       POST: an empty register. Every test begins with it
+//   /account     POST: HR's account is made a member or not, or turned off (?member=&disabled=)
 //   /register    what is in the register, as JSON; POST /register puts an issued ID there, as if from another computer
 
 using IdMaker.Core;
@@ -24,7 +25,7 @@ foreach (var line in File.ReadLines(Path.Combine(web, "_headers")).Where(l => l.
     if (line[0] == '/') headers.Add((line.TrimEnd('*'), []));
     else if (line.Split(": ", 2) is [var key, var value]) headers[^1].Sets.Add((key.Trim(), value));
 }
-var firebase = new FakeFirebase();
+var firebase = Started();
 var client = new HttpClient(firebase.Http);
 
 var builder = WebApplication.CreateBuilder(new WebApplicationOptions { Args = args, ContentRootPath = web });
@@ -60,10 +61,19 @@ app.Map("/fake", async (HttpContext context, string url) =>
     }
     catch (HttpRequestException) { context.Response.StatusCode = NoNetwork; }
 });
-app.MapPost("/reset", () => { firebase = new FakeFirebase(); client = new HttpClient(firebase.Http); });
+app.MapPost("/reset", () => { firebase = Started(); client = new HttpClient(firebase.Http); });
+app.MapPost("/account", (bool member, bool disabled) => { firebase.Accounts[FakeFirebase.Email] = firebase.Accounts[FakeFirebase.Email] with { Member = member, Disabled = disabled }; });
 app.MapPost("/offline", (bool on) => { firebase.Offline = on; });
 app.MapGet("/register", () => firebase.Docs.Keys.Select(path => firebase.Get(path)));
 app.MapPost("/register", (RegisterEntry issued) => firebase.Put(issued));
 
 app.Run();
+
+// HR's account, and an attendance kiosk's, which reads the register and is no member of Keystone
+static FakeFirebase Started()
+{
+    var started = new FakeFirebase();
+    started.Accounts["kiosk@apg.test"] = new FakeFirebase.Account("kiosk pass", "uid-kiosk", Member: false, Kiosk: true);
+    return started;
+}
 

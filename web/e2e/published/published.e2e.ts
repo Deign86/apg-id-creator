@@ -3,7 +3,8 @@ import { expect } from 'e2e';
 
 test('the page opens as Cloudflare serves it, under its own content policy', async ({ app, screen }) => {
   await app.open('/');
-  await expect(screen.getByRole('button', 'Card design')).toBeVisible({ timeout: 30_000 });
+  await expect(screen.getByRole('heading', 'Sign in')).toBeVisible({ timeout: 30_000 });
+  await expect(screen.getByRole('button', 'Card design')).toHaveCount(0);
 
   const page = await fetch(app.baseUrl);
   expect(page.headers.get('content-security-policy')).toContain("frame-ancestors 'none'");

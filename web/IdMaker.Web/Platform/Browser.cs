@@ -54,5 +54,6 @@ public static partial class Browser
     [JSImport("copy", Module)] public static partial Task<bool> Copy(string text);
     [JSImport("selectAll", Module)] public static partial void SelectAll(string id);
     [JSImport("setTheme", Module)] public static partial void SetTheme(string choice);
+    [JSImport("whenSeen", Module)] public static partial void WhenSeen([JSMarshalAs<JSType.Function>] Action seen);
     [JSImport("guard", Module)] public static partial void Guard(bool on);
 }

@@ -1,7 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import { beforeEach, test } from '@e2e-dev/web';
 import { expect } from 'e2e';
-import { JUAN, MADE_UP_PERSON, choosePhoto, fillDetails, issuedElsewhere, makeCard, next, open, register, sign, signIn, startAgain } from './support/id-maker.ts';
+import { JUAN, MADE_UP_PERSON, choosePhoto, fillDetails, issuedElsewhere, makeCard, next, open, register, sign, startAgain } from './support/id-maker.ts';
 
 // One ID, from the name to the file that is printed.
 
@@ -9,7 +9,6 @@ beforeEach(startAgain);
 
 test('an ID is made, saved as a PDF and written to the shared register', async ({ app, screen, browser }) => {
   await open({ app, screen });
-  await signIn(screen);
   await makeCard({ screen, browser }, JUAN);
   await expect(screen.getByRole('main')).toContainText('Juan S. Dela Cruz');
   await expect(screen.getByRole('main')).toContainText('APG-2026-124');
@@ -82,7 +81,6 @@ test('a card drawn here is the card the desktop apps print', async ({ app, scree
 test('a number somebody else has is refused, wherever it was issued', async ({ app, screen }) => {
   await issuedElsewhere(app, { id: 'APG-2026-124', year: 2026, seq: 124, name: 'Maria L. Santos', title: 'HR Associate', issuedAt: '2026-11-02T02:00:00Z' });
   await open({ app, screen });
-  await signIn(screen);
   await fillDetails(screen, JUAN);
 
   await expect(screen.getByRole('main')).toContainText('APG-2026-124 was already issued to Maria L. Santos');
@@ -94,12 +92,12 @@ test('a number somebody else has is refused, wherever it was issued', async ({ a
 });
 
 test('the person is cut out of the photo in the browser, and the photo goes nowhere', async ({ app, screen, browser }) => {
+  await open({ app, screen });
   const sent: string[] = [];
   await browser.route(/./, async (route) => {
     if (route.request.method !== 'GET') sent.push(`${route.request.method} ${route.request.url}`);
     await route.fallback();
   });
-  await open({ app, screen });
   await fillDetails(screen, JUAN);
   await choosePhoto(screen, MADE_UP_PERSON);
 
