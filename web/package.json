@@ -1,11 +1,14 @@
 {
   "name": "apg-id-maker-web",
   "private": true,
-  "engines": { "node": ">=22" },
+  "engines": {
+    "node": ">=22"
+  },
   "type": "module",
   "scripts": {
     "build": "bash build.sh",
     "test:e2e": "e2e run",
+    "test:e2e:published": "e2e run --config e2e.published.config.ts",
     "typecheck:e2e": "tsc -p e2e/tsconfig.json"
   },
   "dependencies": {
@@ -15,6 +18,7 @@
     "@e2e-dev/web": "^0.15.5",
     "@types/node": "^22.0.0",
     "e2e": "^0.23.1",
-    "typescript": "^5.6.0"
+    "typescript": "^5.6.0",
+    "wrangler": "^4.177.0"
   }
 }

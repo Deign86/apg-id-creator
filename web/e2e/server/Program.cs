@@ -1,13 +1,11 @@
 // The page under test, on one port:
 //
-//   /            the built page (IDMAKER_SITE, or ../dist), with the headers vercel.json gives it, its content policy included
+//   /            the built page (IDMAKER_SITE, or ../dist), with the headers _headers gives it, its content policy included
 //   /fake?url=   the desktop tests' pretend Firebase (FakeFirebase.cs). support/app.ts sends every request for
 //                googleapis.com here, so no test reaches the real register
 //   /reset       POST: an empty register. Every test begins with it
 //   /register    what is in the register, as JSON; POST /register puts an issued ID there, as if from another computer
 
-using System.Text.Json.Nodes;
-using System.Text.RegularExpressions;
 using IdMaker.Core;
 using IdMaker.Tests;
 using Microsoft.AspNetCore.StaticFiles;
@@ -19,9 +17,13 @@ var web = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "../../../../.
 var site = Path.GetFullPath(Environment.GetEnvironmentVariable("IDMAKER_SITE") ?? Path.Combine(web, "dist"));
 if (!File.Exists(Path.Combine(site, "index.html"))) throw new DirectoryNotFoundException($"No page at {site}. Build it first: npm run build.");
 
-var headers = JsonNode.Parse(File.ReadAllText(Path.Combine(web, "vercel.json")))!["headers"]!.AsArray()
-    .Select(h => (Where: new Regex($"^{h!["source"]}$"), Sets: h["headers"]!.AsArray().Select(s => (Key: s!["key"]!.ToString(), Value: s["value"]!.ToString())).ToList()))
-    .ToList();
+// Each rule of _headers: the start of the paths it is for, and what it sets. A later rule's value takes an earlier one's place.
+var headers = new List<(string Where, List<(string Key, string Value)> Sets)>();
+foreach (var line in File.ReadLines(Path.Combine(web, "_headers")).Where(l => l.Length > 0 && l[0] != '#' && !l.StartsWith("  !")))
+{
+    if (line[0] == '/') headers.Add((line.TrimEnd('*'), []));
+    else if (line.Split(": ", 2) is [var key, var value]) headers[^1].Sets.Add((key.Trim(), value));
+}
 var firebase = new FakeFirebase();
 var client = new HttpClient(firebase.Http);
 
@@ -33,7 +35,7 @@ app.Use(async (context, next) =>
 {
     foreach (var (where, sets) in headers)
     {
-        if (!where.IsMatch(context.Request.Path.Value ?? "")) continue;
+        if (!(context.Request.Path.Value ?? "").StartsWith(where)) continue;
         foreach (var (key, value) in sets) context.Response.Headers[key] = value;
     }
     await next();

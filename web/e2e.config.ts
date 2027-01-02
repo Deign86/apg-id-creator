@@ -11,7 +11,7 @@ import { web } from '@e2e-dev/web';
 const cdpEndpoint = process.env.E2E_CDP_ENDPOINT;
 
 export default {
-  tests: ['e2e/**/*.e2e.ts'],
+  tests: ['e2e/*.e2e.ts'],
   // Every test starts the one server's register again (POST /reset), so two can't run at once.
   workers: 1,
   retries: 0,
