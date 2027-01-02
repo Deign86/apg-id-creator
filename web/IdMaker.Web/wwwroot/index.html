@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="robots" content="noindex" />
+  <meta name="build" content="dev" />
+  <title>Alpha Premier ID Maker</title>
+  <base href="/" />
+  <link rel="icon" href="art/icon.png" />
+  <link rel="stylesheet" href="css/app.css" />
+  <script src="js/theme.js"></script>
+</head>
+<body>
+  <div id="app"><p class="boot" role="status">Opening the ID Maker…</p></div>
+  <div id="blazor-error-ui" role="alert">
+    Something went wrong, so this page has stopped. <a href="" class="reload">Open it again</a>. IDs already saved are kept.
+  </div>
+  <div id="update" role="status" hidden>
+    <span>A new version of the ID Maker is ready.</span>
+    <button type="button" class="ghost" id="update-later">Later</button>
+    <button type="button" class="strong" id="update-now">Update and restart</button>
+  </div>
+  <script src="js/update.js"></script>
+  <script src="_framework/blazor.webassembly.js"></script>
+</body>
+</html>

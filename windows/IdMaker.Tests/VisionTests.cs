@@ -76,7 +76,7 @@ public class BackgroundRemoverTests
     [InlineData(100, 100, 512, 512)]
     public void The_model_is_run_at_a_size_it_accepts(int w, int h, int wantW, int wantH)
     {
-        Assert.Equal((wantW, wantH), OnnxBackgroundRemover.ModelSize(w, h));
+        Assert.Equal((wantW, wantH), Matting.ModelSize(w, h));
     }
 
     [Fact]

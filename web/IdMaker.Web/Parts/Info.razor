@@ -1,0 +1,6 @@
+@* An information mark ("i"): its words open under it, and a screen reader hears them as its description. *@
+<details class="info"><summary aria-label="@Label"><span aria-hidden="true">i</span></summary><p>@ChildContent</p></details>
+@code {
+    [Microsoft.AspNetCore.Components.Parameter] public string Label { get; set; } = "More about this";
+    [Microsoft.AspNetCore.Components.Parameter] public Microsoft.AspNetCore.Components.RenderFragment? ChildContent { get; set; }
+}

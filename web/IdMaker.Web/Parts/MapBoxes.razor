@@ -1,0 +1,71 @@
+@using Microsoft.AspNetCore.Components
+@* The map's boxes over the card: drag one to move it, its corner to resize it; arrow keys move, Shift and arrows resize. In millimetres. *@
+<div class="map" id="map" @onpointermove="Move" @onpointerup="Up" @onpointercancel="Up">
+    @foreach (var (key, label) in Placeholders)
+    {
+        var k = key;
+        var b = Store.Box(k);
+        <div class="box @(k == Selected ? "on" : "")" tabindex="0" role="group" @key="k"
+             aria-label="@($"{label} box. Arrow keys move it; Shift and arrow keys resize it.")"
+             style="@Place(b)" @onfocus="() => Select(k)" @onpointerdown="e => Down(k, false, e)" @onkeydown="e => Key(k, e)">
+            <span class="tag">@label</span>
+            @if (k == Selected) { <span class="grip" @onpointerdown="e => Down(k, true, e)" @onpointerdown:stopPropagation="true"></span> }
+        </div>
+    }
+</div>
+@code {
+    private const double NudgeMm = 0.25;
+    private static readonly (BoxKey Key, string Label)[] Placeholders =
+    {
+        (BoxKey.Photo, "Photo"), (BoxKey.Name, "Name"), (BoxKey.Title, "Job title"),
+        (BoxKey.EmployeeNo, "Number"), (BoxKey.Signature, "Signature"), (BoxKey.Qr, "QR"),
+    };
+
+    [Parameter, EditorRequired] public TemplateStore Store { get; set; } = null!;
+    [Parameter] public EventCallback Moved { get; set; }
+    public BoxKey Selected { get; private set; } = BoxKey.Photo;
+
+    private (BoxKey Key, bool Sizing, double X, double Y, RectMm Box)? _drag;
+
+    protected override void OnAfterRender(bool firstRender) { if (firstRender) Browser.Follow("map"); }
+
+    // the smallest box is on top, so every one can be reached
+    private static string Place(RectMm b) => Window.OnCard(b) + $";z-index:{(int)(10000 - b.W * b.H)}";
+
+    /// <summary>What the selected box is, and where.</summary>
+    public string Readout()
+    {
+        var b = Store.Box(Selected);
+        return string.Create(CultureInfo.CurrentCulture, $"{Placeholders.First(p => p.Key == Selected).Label}: {b.W:0.0} × {b.H:0.0} mm, {b.X:0.0} mm from the left and {b.Y:0.0} mm from the top.");
+    }
+
+    private Task Select(BoxKey key) { Selected = key; return Moved.InvokeAsync(); }
+    private Task Set(BoxKey key, RectMm box) { Store.SetBox(key, box); return Select(key); }
+
+    private Task Down(BoxKey key, bool sizing, PointerEventArgs e)
+    {
+        if (e.Button != 0 || Window.Last(Browser.TrailSoFar()) is not { } at) return Task.CompletedTask;
+        _drag = (key, sizing, at.X, at.Y, Store.Box(key));
+        return Select(key);
+    }
+
+    private Task Move(PointerEventArgs e)
+    {
+        if (_drag is not { } d || Window.Last(Browser.TrailSoFar()) is not { } at) return Task.CompletedTask;
+        double dx = at.X - d.X, dy = at.Y - d.Y;
+        return Set(d.Key, d.Sizing ? d.Box with { W = d.Box.W + dx, H = d.Box.H + dy } : d.Box with { X = d.Box.X + dx, Y = d.Box.Y + dy });
+    }
+
+    private void Up(PointerEventArgs e) => _drag = null;
+
+    private Task Key(BoxKey key, KeyboardEventArgs e)
+    {
+        (double X, double Y)? step = e.Key switch
+        {
+            "ArrowLeft" => (-NudgeMm, 0), "ArrowRight" => (NudgeMm, 0), "ArrowUp" => (0, -NudgeMm), "ArrowDown" => (0, NudgeMm), _ => null,
+        };
+        if (step is not { } s) return Task.CompletedTask;
+        var b = Store.Box(key);
+        return Set(key, e.ShiftKey ? b with { W = b.W + s.X, H = b.H + s.Y } : b with { X = b.X + s.X, Y = b.Y + s.Y });
+    }
+}

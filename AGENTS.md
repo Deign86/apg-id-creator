@@ -1,12 +1,13 @@
 # For agents working in this repository
 
 Alpha Premier ID Maker makes employee ID cards. The app is the native
-Windows program in `windows/` (C#, .NET 8, WPF) and the native Mac program
-in `mac/` (C#, .NET 10, AppKit), which share `windows/IdMaker.Core`. Start
-with `windows/README.md` and `mac/README.md`; the people who use the app
-read `README.md`.
+Windows program in `windows/` (C#, .NET 8, WPF), the native Mac program
+in `mac/` (C#, .NET 10, AppKit) and the web version in `web/` (C#, .NET 10,
+Blazor WebAssembly), which share `windows/IdMaker.Core`. Start with
+`windows/README.md`, `mac/README.md` and `web/README.md`; the people who use
+the app read `README.md`.
 
-It replaced a web app (plain HTML and TypeScript in a Tauri window),
+The Windows app replaced a web app (plain HTML and TypeScript in a Tauri window),
 removed on 17 Nov 2026 and still in git history. `test/golden-front.png`
 is the card that web app printed, and
 `windows/IdMaker.Tests/Fixtures/web-reference.json` the numbers it
@@ -14,15 +15,18 @@ produced; the native app is held to both.
 
 ## Rules
 
-- **Native only.** No web frontend, no browser shell, no WebView. A web
-  skill's advice is translated into WPF and XAML (or AppKit), not followed
-  literally.
-- **The two apps do the same things.** A step, a tool or a message added
-  to one window is added to the other in the same piece of work, or the
-  commit says what is left and why.
+- **The desktop apps are native.** No browser shell and no WebView in
+  either. A web skill's advice is translated into WPF and XAML (or AppKit)
+  there; in `web/` it applies as written. The web version is a third window
+  on the same Core, not a second set of rules: nothing about the card is
+  decided in `web/`.
+- **The three do the same things.** A step, a tool or a message added to
+  one window is added to the others in the same piece of work, or the
+  commit says what is left and why. What a browser cannot do is listed in
+  `web/README.md`.
 - **Prefer what is already there**: the .NET standard library and
   Windows' own features, before a package. The one dependency is ONNX
-  Runtime, for background removal. Adding another needs a reason written
+  Runtime, for background removal (its browser build in `web/`). Adding another needs a reason written
   down where it is added.
 - **`IdMaker.Core` decides, `IdMaker.App` shows.** A rule about the card
   or the form goes in Core with a test that runs without a window. The
@@ -36,7 +40,8 @@ produced; the native app is held to both.
   it is (its name and web API key) comes from the repository secrets
   `FIREBASE_PROJECT_ID` and `FIREBASE_API_KEY` when a release is built.
   What opens it is a person's sign-in, which the app keeps wrapped by
-  Windows (DPAPI) or by the Mac (a key in the Keychain). A password, a token, a key or a service-account file
+  Windows (DPAPI), by the Mac (a key in the Keychain) or by the browser (a
+  key it never gives out). A password, a token, a key or a service-account file
   is never in the source or in a plain file. `SecretTests` holds this.
 - **Tests never call the real project.** `Make.LocalRegister`,
   `FakeFirebase` and `FakeHttp` stand in, on a project that does not exist.
@@ -102,11 +107,13 @@ dotnet test windows/IdMaker.Tests
 (`.github/workflows/windows.yml`), which also packages the installer and
 proves it installs and starts. The Mac app needs a Mac and is built,
 tested (`--selftest`, `--windowtest`) and packaged in CI
-(`.github/workflows/mac.yml`). Done means these pass locally, the change
+(`.github/workflows/mac.yml`). The web version is built and tested in
+Chromium by `.github/workflows/web.yml`; `web/README.md` has the commands. Done means these pass locally, the change
 is pushed, CI is watched, and anything it finds is fixed.
 
 To write, run or fix a window test, follow `.claude/skills/e2e/SKILL.md`.
-A new step, tool or message gets one on Windows and on the Mac, and a bug
+A new step, tool or message gets one on Windows, on the Mac and in
+`web/e2e`, and a bug
 fix gets the test that would have caught it.
 
 `GATES.md` lists what the native rebuild had to prove and what is still

@@ -1,0 +1,42 @@
+@using Microsoft.AspNetCore.Components
+@* Signing: the pad on its own, over the whole page. Enter uses it, Backspace starts again, Esc leaves. *@
+<dialog id="sign" class="sign" aria-labelledby="sign-head" @oncancel="() => Done.InvokeAsync(null)" @oncancel:preventDefault="true"
+        tabindex="-1" autofocus data-enter="sign-use" data-backspace="sign-clear">
+    <h2 id="sign-head">@(Signer.Length == 0 ? "Sign here" : $"{Signer}, sign here")</h2>
+    <p>Sign with a finger, a pen or the mouse.</p>
+    <canvas id="sign-pad" class="pad" role="img" aria-label="Signature pad. Sign with the pen, a finger or the mouse."
+            @onpointerdown="Down" @onpointermove="Move" @onpointerup="Up" @onpointercancel="Up"></canvas>
+    <div class="sign-buttons">
+        <button type="button" class="tray" id="sign-clear" disabled="@(!_ink.HasInk)" @onclick="Clear">Clear</button>
+        <button type="button" class="tray" @onclick="() => Done.InvokeAsync(null)">Cancel</button>
+        <button type="button" class="primary" id="sign-use" disabled="@(!_ink.HasInk)" @onclick="Use">Use this signature</button>
+    </div>
+</dialog>
+@code {
+    [Parameter] public string Signer { get; set; } = "";
+    [Parameter] public DrawnSignature? Existing { get; set; }
+    /// <summary>The signature, or null when signing was left: whatever was there stays.</summary>
+    [Parameter] public EventCallback<DrawnSignature?> Done { get; set; }
+
+    private PadInk _ink = new(null);
+
+    protected override void OnInitialized() => _ink = new PadInk(Existing);
+
+    protected override void OnAfterRender(bool firstRender)
+    {
+        if (firstRender)
+        {
+            Browser.Modal("sign");
+            Browser.Follow("sign-pad");
+        }
+        Draw();
+    }
+
+    private void Draw() => Browser.ShowPad("sign-pad", "Sign here", PadInk.Units, SignatureInk.PadAspect, _ink.Drawn());
+
+    private void Down(PointerEventArgs e) { if (e.Button == 0) _ink.Begin(Browser.TrailSoFar()); }
+    private void Move(PointerEventArgs e) { if (_ink.Drawing) _ink.Extend(Browser.TrailSoFar()); }
+    private void Up(PointerEventArgs e) { if (_ink.Drawing) { _ink.Extend(Browser.TrailSoFar()); _ink.End(); } }
+    private void Clear() => _ink.Clear();
+    private Task Use() => _ink.Value is { } signed ? Done.InvokeAsync(signed) : Task.CompletedTask;
+}

@@ -11,6 +11,7 @@ public class ScreenTests
 {
     private static readonly ScreenInput Windows = new(HostPlatform.Windows) { Loaded = true };
     private static readonly ScreenInput Mac = new(HostPlatform.Mac) { Loaded = true };
+    private static readonly ScreenInput Web = new(HostPlatform.Web) { Loaded = true };
 
     /// <summary>The value, which the test needs to be there.</summary>
     private static T Must<T>(T? value) where T : class
@@ -342,6 +343,8 @@ public class ScreenTests
         Assert.Equal("A pen tablet draws thicker where you press harder.", none.TabletNote);
         Assert.Contains("The installer can add the XP-Pen driver.", Screen.From(s, Windows).Sign.TabletNote);
         Assert.Contains("The app can install the XP-Pen driver.", Screen.From(s, Mac).Sign.TabletNote);
+        // a page cannot see a driver, so it must not say that one is missing
+        Assert.DoesNotContain("driver", Screen.From(s, Web).Sign.TabletNote);
 
         // a scan that could not be read is said, and whatever signature was there stays
         var unread = Screen.From(s, Windows with { SignatureError = "That scan is blank." }).Sign;
@@ -559,6 +562,7 @@ public class ScreenTests
         // the one name the two windows spell differently
         Assert.Equal("Batch from CSV", Screen.From(s, Windows with { Tool = ToolKey.Batch }).Tools.DrawerTitle);
         Assert.Equal("Batch from a list", Screen.From(s, Mac with { Tool = ToolKey.Batch }).Tools.DrawerTitle);
+        Assert.Equal("Batch from CSV", Screen.From(s, Web with { Tool = ToolKey.Batch }).Tools.DrawerTitle);
 
         // a card has been started: the design drawer shuts and its button goes
         s.SetNamePart(Field.Last, "Reyes");
