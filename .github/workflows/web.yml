@@ -1,12 +1,11 @@
 name: Web app
 
-# Builds the web version and runs its end-to-end tests in Chromium, on a pretend Firebase. What reaches main is then
-# built again with the real project and published on Cloudflare (web/README.md, "Publishing").
+# Builds the web version and runs its end-to-end tests in Chromium, on a pretend Firebase. It publishes nothing:
+# Cloudflare builds and publishes what reaches main, and does not wait for these tests (web/README.md, "Publishing").
 on:
   # Every pull request, whatever it touches, as the other two: a required check that never runs leaves its pull
   # request waiting for ever.
   pull_request:
-  # Every commit on main, which is then published.
   push:
     branches: [main]
   workflow_dispatch:
@@ -67,41 +66,3 @@ jobs:
           name: web-e2e
           path: web/.e2e
           include-hidden-files: true
-
-  publish:
-    name: Publish the website
-    needs: test
-    # Skipped until the site is set up on Cloudflare.
-    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && vars.CLOUDFLARE_ACCOUNT_ID != ''
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    defaults:
-      run:
-        working-directory: web
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-dotnet@v4
-        with:
-          dotnet-version: 10.0.x
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: npm
-          cache-dependency-path: web/package-lock.json
-      - name: The background model, kept between runs
-        uses: actions/cache@v4
-        with:
-          path: windows/IdMaker.Vision/Models/modnet.onnx
-          key: model-${{ hashFiles('windows/IdMaker.Vision/IdMaker.Vision.csproj') }}
-      - run: npm ci
-      - name: Build
-        run: npm run build
-        env:
-          IDMAKER_PUBLISH: 'true'
-          IDMAKER_FIREBASE_PROJECT_ID: ${{ secrets.FIREBASE_PROJECT_ID }}
-          IDMAKER_FIREBASE_API_KEY: ${{ secrets.FIREBASE_API_KEY }}
-      - name: Publish
-        run: npx wrangler deploy
-        env:
-          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
